@@ -19,6 +19,7 @@ from assessment import CONFIG, SUPPORT, assess, normalize_user_inputs
 from image_processing import quality_for, framing_hint, merge_detections, aggregate_fabrics
 from admin_routes import admin_bp
 from auth_routes import auth_bp
+from notifications import notifications_bp
 from database import init_schema, ping_database
 from model_runtime import (
     FabricCNN, FabricDecisionTree, FabricEnsemble, FabricGLCM72, FabricMobileNet,
@@ -34,6 +35,7 @@ app.config["MAX_CONTENT_LENGTH"] = CONFIG["input"]["maximum_upload_bytes"]
 CORS(app)
 app.register_blueprint(auth_bp)
 app.register_blueprint(admin_bp)
+app.register_blueprint(notifications_bp)
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -559,10 +561,25 @@ def upload_too_large(_error):
     return jsonify({"error": "Images exceed the upload limit. Use smaller photos."}), 413
 
 
+# The server runs several threads so live notification streams and account requests never wait for
+# a scan. Scans still run one at a time: the inference models are shared and not thread-safe.
+SCAN_PATHS = {"/quality", "/predict/hybrid", "/analyze", "/review-damage"}
+scan_lock = Lock()
+
+
 @app.before_request
 def start_scan_timer():
-    if request.method == "POST" and request.path in {"/quality", "/predict/hybrid", "/analyze"}:
-        g.scan_started = monotonic()
+    if request.method == "POST" and request.path in SCAN_PATHS:
+        scan_lock.acquire()
+        g.holds_scan_lock = True
+        if request.path != "/review-damage":
+            g.scan_started = monotonic()
+
+
+@app.teardown_request
+def release_scan_lock(_error):
+    if g.pop("holds_scan_lock", False):
+        scan_lock.release()
 
 
 @app.after_request

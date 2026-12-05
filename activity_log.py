@@ -8,7 +8,7 @@ import time
 
 from flask import request
 
-from database import get_connection
+from database import get_connection, insert_returning_id
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +33,8 @@ def _client_ip():
 
 
 def log_activity(user, action, module, description="", status=STATUS_SUCCESS, *, email=None):
-    """Record one activity. Never raises: a logging failure must not break the user's request.
+    """Record one activity and return its id (None if it could not be stored). Never raises:
+    a logging failure must not break the user's request.
 
     user is the account dict (or None for anonymous attempts, such as a login with an unknown
     email); email names the account an anonymous attempt was for.
@@ -54,7 +55,8 @@ def log_activity(user, action, module, description="", status=STATUS_SUCCESS, *,
     try:
         with get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(
+            activity_id = insert_returning_id(
+                cursor,
                 """
                 INSERT INTO activity_logs (user_id, user_name, user_email, user_role, action, module,
                                            description, status, ip_address, created_at)
@@ -65,3 +67,8 @@ def log_activity(user, action, module, description="", status=STATUS_SUCCESS, *,
             cursor.close()
     except Exception:
         log.warning("Could not record activity %s in %s", action, module)
+        return None
+    # Activities that matter to someone also reach them as a live notification.
+    from notifications import notify_for_activity
+    notify_for_activity(activity_id, user or None, action, status, email=email)
+    return activity_id

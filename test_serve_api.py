@@ -19,7 +19,7 @@ class HostedStartupTests(unittest.TestCase):
             serve_api.main()
         database.init_schema.assert_called_once()
         waitress.serve.assert_called_once_with(
-            app, host='0.0.0.0', port=8080, threads=1, max_request_body_size=12345)
+            app, host='0.0.0.0', port=8080, threads=8, max_request_body_size=12345)
 
     def test_database_failure_keeps_scanning_up_without_exposing_credentials(self):
         database = SimpleNamespace(init_schema=MagicMock(side_effect=RuntimeError('secret')))

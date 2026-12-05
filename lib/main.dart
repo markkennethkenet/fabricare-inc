@@ -8,6 +8,9 @@ import 'screens/onboarding/onboarding_screen.dart';
 import 'services/api_config.dart';
 import 'services/auth_service.dart';
 import 'services/fabricare_api_service.dart';
+import 'models/app_notification.dart';
+import 'services/notification_service.dart';
+import 'screens/notifications/notifications_screen.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -29,7 +32,39 @@ Future<void> main() async {
       .setUserId(AuthService.instance.currentUser?.id.toString());
   syncHistoryAccount();
   AuthService.instance.addListener(syncHistoryAccount);
+  NotificationService.instance.bindToAuth();
+  NotificationService.instance.incoming.listen(_showNotificationBanner);
   runApp(const FabriCareApp());
+}
+
+final _navigatorKey = GlobalKey<NavigatorState>();
+final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+
+/// A live notification slides in wherever the user is, without a refresh.
+void _showNotificationBanner(AppNotification notification) {
+  final messenger = _messengerKey.currentState;
+  if (messenger == null) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 5),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(notification.title,
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (notification.body.isNotEmpty) Text(notification.body),
+        ],
+      ),
+      action: SnackBarAction(
+        label: 'View',
+        onPressed: () => _navigatorKey.currentState?.push<void>(
+          MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+        ),
+      ),
+    ));
 }
 
 class FabriCareApp extends StatelessWidget {
@@ -40,6 +75,8 @@ class FabriCareApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'FabriCare',
+      navigatorKey: _navigatorKey,
+      scaffoldMessengerKey: _messengerKey,
       theme: AppTheme.light,
       home: const AuthGate(),
     );

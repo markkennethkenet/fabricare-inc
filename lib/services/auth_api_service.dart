@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/activity_log.dart';
+import '../models/app_notification.dart';
 import '../models/user.dart';
 import 'api_config.dart';
 
@@ -186,6 +187,63 @@ class AuthApiService {
     }
     return ActivityLogPage.fromJson(
         jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  Map<String, dynamic> _json(http.Response response) {
+    if (response.statusCode != 200) {
+      throw AuthApiException(_errorMessage(response));
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  /// The signed-in user's notifications, newest first. [before] pages back by id.
+  Future<({List<AppNotification> items, int unread, bool hasMore})>
+      fetchNotifications({int? before, int limit = 30}) async {
+    final body = _json(await _send(http.get(
+      Uri.parse('${ApiConfig.baseUrl}/notifications').replace(queryParameters: {
+        'limit': '$limit',
+        if (before != null) 'before': '$before',
+      }),
+      headers: _headers(withAuth: true),
+    )));
+    return (
+      items: (body['notifications'] as List<dynamic>)
+          .map((e) => AppNotification.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      unread: (body['unread_count'] as num).toInt(),
+      hasMore: body['has_more'] == true,
+    );
+  }
+
+  /// Marks one notification read or unread; returns the new unread count.
+  Future<int> setNotificationRead(int id, bool read) async {
+    final body = _json(await _send(http.patch(
+      Uri.parse('${ApiConfig.baseUrl}/notifications/$id'),
+      headers: _headers(withAuth: true),
+      body: jsonEncode({'read': read}),
+    )));
+    return (body['unread_count'] as num).toInt();
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    _json(await _send(http.post(
+      Uri.parse('${ApiConfig.baseUrl}/notifications/read-all'),
+      headers: _headers(withAuth: true),
+    )));
+  }
+
+  /// URL of the live notification stream, with a one-minute ticket in place
+  /// of the session token (browsers cannot send headers with EventSource).
+  Future<Uri> notificationStreamUri({required int afterId}) async {
+    final body = _json(await _send(http.post(
+      Uri.parse('${ApiConfig.baseUrl}/notifications/stream-ticket'),
+      headers: _headers(withAuth: true),
+    )));
+    return Uri.parse('${ApiConfig.baseUrl}/notifications/stream').replace(
+        queryParameters: {
+          'ticket': body['ticket'] as String,
+          'after': '$afterId'
+        });
   }
 
   Future<User> _parseAuthResponse(http.Response response) async {
