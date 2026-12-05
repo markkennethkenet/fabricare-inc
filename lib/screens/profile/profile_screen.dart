@@ -5,6 +5,8 @@ import '../../services/auth_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/section_card.dart';
 import '../admin/activity_log_screen.dart';
+import '../admin/manage_users_screen.dart';
+import '../auth/change_password_screen.dart';
 import '../auth/login_screen.dart';
 import 'edit_profile_screen.dart';
 
@@ -73,8 +75,8 @@ class ProfileScreen extends StatelessWidget {
                                         fontWeight: FontWeight.w800,
                                       ),
                                     ),
-                                    const Text('Signed in with Google',
-                                        style: TextStyle(
+                                    Text(user.isAdmin ? 'Administrator' : 'FabriCare member',
+                                        style: const TextStyle(
                                             color: Color(0xFFD7E2D4),
                                             fontSize: 12.5)),
                                   ],
@@ -137,6 +139,25 @@ class ProfileScreen extends StatelessWidget {
                             label: 'Clear scan history',
                             destructive: true,
                             onTap: () => _confirmClear(context),
+                          ),
+                        _SettingsTile(
+                          icon: Icons.password_rounded,
+                          label: 'Change password',
+                          subtitle: 'Signs out your other devices',
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                                builder: (_) => const ChangePasswordScreen()),
+                          ),
+                        ),
+                        if (user.isAdmin)
+                          _SettingsTile(
+                            icon: Icons.group_outlined,
+                            label: 'Manage users',
+                            subtitle: 'Add accounts and send temporary passwords',
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                  builder: (_) => const ManageUsersScreen()),
+                            ),
                           ),
                         if (user.isAdmin)
                           _SettingsTile(

@@ -6,12 +6,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/activity_log.dart';
 import '../models/app_notification.dart';
+import '../models/managed_user.dart';
 import '../models/user.dart';
 import 'api_config.dart';
 
 class AuthApiException implements Exception {
   final String message;
-  const AuthApiException(this.message);
+
+  /// The account exists but its email is not verified yet ([email] says which).
+  final bool verificationRequired;
+  final String? email;
+
+  /// Seconds to wait before asking for another code, when the server says so.
+  final int? retryAfter;
+
+  const AuthApiException(this.message,
+      {this.verificationRequired = false, this.email, this.retryAfter});
 
   @override
   String toString() => message;
@@ -189,12 +199,113 @@ class AuthApiService {
         jsonDecode(response.body) as Map<String, dynamic>);
   }
 
-  Map<String, dynamic> _json(http.Response response) {
-    if (response.statusCode != 200) {
-      throw AuthApiException(_errorMessage(response));
-    }
+  Map<String, dynamic> _json(http.Response response, {Set<int> ok = const {200}}) {
+    if (!ok.contains(response.statusCode)) throw _exception(response);
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
+
+  AuthApiException _exception(http.Response response) {
+    Map<String, dynamic> body = const {};
+    try {
+      body = jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (_) {}
+    return AuthApiException(
+      _errorMessage(response),
+      verificationRequired: body['verification_required'] == true,
+      email: body['email'] as String?,
+      retryAfter: (body['retry_after'] as num?)?.toInt(),
+    );
+  }
+
+  Future<http.Response> _post(String path, Map<String, Object?> body,
+          {bool withAuth = false}) =>
+      _send(http.post(Uri.parse('${ApiConfig.baseUrl}$path'),
+          headers: _headers(withAuth: withAuth), body: jsonEncode(body)));
+
+  Future<User> signInWithEmail(String email, String password) async {
+    final response =
+        await _post('/auth/login', {'email': email, 'password': password});
+    if (response.statusCode != 200) throw _exception(response);
+    return _parseAuthResponse(response);
+  }
+
+  /// Creates an unverified account and emails a code. Returns the server's
+  /// message; [emailSent] is false when the code could not be sent yet.
+  Future<({String message, bool emailSent})> register(
+      {required String fullName,
+      required String email,
+      required String password}) async {
+    final body = _json(
+        await _post('/auth/register',
+            {'full_name': fullName, 'email': email, 'password': password}),
+        ok: const {201});
+    return (
+      message: (body['message'] as String?) ?? 'Check your email for a code.',
+      emailSent: body['email_sent'] != false,
+    );
+  }
+
+  /// Checks the emailed code; a correct one signs the user in.
+  Future<User> verifyEmail(String email, String code) async {
+    final response =
+        await _post('/auth/verify-email', {'email': email, 'code': code});
+    if (response.statusCode != 200) throw _exception(response);
+    return _parseAuthResponse(response);
+  }
+
+  Future<String> resendVerification(String email) async =>
+      _json(await _post('/auth/resend-verification', {'email': email}))[
+          'message'] as String;
+
+  Future<String> forgotPassword(String email) async =>
+      _json(await _post('/auth/forgot-password', {'email': email}))['message']
+          as String;
+
+  Future<String> resetPassword(
+          {required String email,
+          required String code,
+          required String newPassword}) async =>
+      _json(await _post('/auth/reset-password',
+          {'email': email, 'code': code, 'new_password': newPassword}))[
+          'message'] as String;
+
+  Future<User> changePassword(String currentPassword, String newPassword) async {
+    final body = _json(await _send(http.put(
+      Uri.parse('${ApiConfig.baseUrl}/auth/password'),
+      headers: _headers(withAuth: true),
+      body: jsonEncode(
+          {'current_password': currentPassword, 'new_password': newPassword}),
+    )));
+    return User.fromJson(body['user'] as Map<String, dynamic>);
+  }
+
+  /// Administrators only.
+  Future<List<ManagedUser>> fetchUsers({String search = ''}) async {
+    final body = _json(await _send(http.get(
+      Uri.parse('${ApiConfig.baseUrl}/admin/users').replace(queryParameters: {
+        if (search.trim().isNotEmpty) 'q': search.trim(),
+      }),
+      headers: _headers(withAuth: true),
+    )));
+    return (body['users'] as List<dynamic>)
+        .map((e) => ManagedUser.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Administrators only: creates an account and emails a temporary password.
+  Future<String> createUser(
+          {required String fullName,
+          required String email,
+          required String role}) async =>
+      _json(
+          await _post('/admin/users',
+              {'full_name': fullName, 'email': email, 'role': role},
+              withAuth: true),
+          ok: const {201})['message'] as String;
+
+  Future<String> resendCredentials(int userId) async => _json(await _post(
+          '/admin/users/$userId/resend-credentials', const {},
+          withAuth: true))['message'] as String;
 
   /// The signed-in user's notifications, newest first. [before] pages back by id.
   Future<({List<AppNotification> items, int unread, bool hasMore})>

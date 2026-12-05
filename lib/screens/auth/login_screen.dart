@@ -10,10 +10,11 @@ import '../../services/google_auth.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/google_web_button.dart';
 import '../home/home_shell.dart';
+import 'email_sign_in_screen.dart';
+import 'register_screen.dart';
 
-/// Google-only sign-in. A returning user is signed back in without a prompt
-/// when Google allows it; new users get an account named after their Google
-/// profile.
+/// Sign-in choices: Google (a returning user is signed back in without a
+/// prompt when Google allows it) or email and password with a verified email.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -270,6 +271,30 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 28),
                   _signInArea(),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 52,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                          shape: const StadiumBorder()),
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                  builder: (_) => const EmailSignInScreen())),
+                      icon: const Icon(Icons.email_outlined),
+                      label: const Text('Sign in with email',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                                builder: (_) => const RegisterScreen())),
+                    child: const Text('New here? Create an account with email'),
+                  ),
                   if (_demoEnabled && !kIsWeb)
                     TextButton(
                       onPressed: _busy ? null : _signInForDemo,
@@ -289,7 +314,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           size: 14, color: AppColors.inkSoft),
                       SizedBox(width: 6),
                       Flexible(
-                        child: Text('We only use your Google name and email.',
+                        child: Text('We only use your name and email.',
                             style: TextStyle(
                                 fontSize: 12.5, color: AppColors.inkSoft)),
                       ),

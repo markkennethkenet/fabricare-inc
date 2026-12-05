@@ -13,7 +13,10 @@ CREATE TABLE IF NOT EXISTS users (
   phone VARCHAR(50) NOT NULL DEFAULT '',
   location VARCHAR(255) NOT NULL DEFAULT '',
   created_at BIGINT NOT NULL,
-  role VARCHAR(20) NOT NULL DEFAULT 'user'
+  role VARCHAR(20) NOT NULL DEFAULT 'user',
+  email_verified BOOLEAN NOT NULL DEFAULT TRUE,
+  must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
+  temp_password_expires_at BIGINT NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS auth_tokens (
@@ -66,4 +69,19 @@ CREATE TABLE IF NOT EXISTS notifications (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   INDEX idx_notification_user (user_id, id),
   INDEX idx_notification_unread (user_id, is_read)
+) ENGINE=InnoDB;
+
+-- One-time email codes for sign-up verification and password reset (stored as SHA-256 hashes).
+CREATE TABLE IF NOT EXISTS email_codes (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  purpose VARCHAR(20) NOT NULL,
+  code_hash VARCHAR(64) NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  used_at BIGINT NULL,
+  CONSTRAINT fk_email_code_user
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_email_code_user (user_id, purpose)
 ) ENGINE=InnoDB;

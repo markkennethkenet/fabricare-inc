@@ -34,5 +34,10 @@ web/dist/
 !model_analysis.py
 !model_runtime.py
 !serve_api.py
+!activity_log.py
+!admin_routes.py
+!email_codes.py
+!mailer.py
+!notifications.py
 !model/
 !model/**

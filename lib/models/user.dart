@@ -9,6 +9,12 @@ class User {
   /// 'admin' or 'user'. Older servers send no role, which means a regular user.
   final String role;
 
+  /// False until an email sign-up enters its verification code.
+  final bool emailVerified;
+
+  /// True while the account still uses an administrator's temporary password.
+  final bool mustChangePassword;
+
   const User({
     required this.id,
     required this.fullName,
@@ -17,6 +23,8 @@ class User {
     this.location = '',
     required this.createdAt,
     this.role = 'user',
+    this.emailVerified = true,
+    this.mustChangePassword = false,
   });
 
   bool get isAdmin => role == 'admin';
@@ -56,6 +64,8 @@ class User {
       location: (json['location'] as String?) ?? '',
       createdAt: createdAt,
       role: (json['role'] as String?) ?? 'user',
+      emailVerified: json['email_verified'] != false,
+      mustChangePassword: json['must_change_password'] == true,
     );
   }
 
@@ -80,6 +90,8 @@ class User {
     String? location,
     DateTime? createdAt,
     String? role,
+    bool? emailVerified,
+    bool? mustChangePassword,
   }) {
     return User(
       id: id ?? this.id,
@@ -89,6 +101,8 @@ class User {
       location: location ?? this.location,
       createdAt: createdAt ?? this.createdAt,
       role: role ?? this.role,
+      emailVerified: emailVerified ?? this.emailVerified,
+      mustChangePassword: mustChangePassword ?? this.mustChangePassword,
     );
   }
 }

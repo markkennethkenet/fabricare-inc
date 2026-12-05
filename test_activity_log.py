@@ -62,7 +62,8 @@ class LoginLoggingTests(unittest.TestCase):
         app = Flask(__name__)
         app.register_blueprint(auth_bp)
         self.client = app.test_client()
-        row = (2, 'Uma User', 'uma@example.com', '', '', 1, 'user', generate_password_hash('right'))
+        row = (2, 'Uma User', 'uma@example.com', '', '', 1, 'user', True, False,
+               generate_password_hash('right'), None)
         self.manager, _ = fake_connection(fetchone=[row])
 
     def login(self, password):

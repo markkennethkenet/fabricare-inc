@@ -53,7 +53,9 @@ class NotificationService extends ChangeNotifier {
   }
 
   void _syncUser() {
-    final userId = AuthService.instance.currentUser?.id;
+    final user = AuthService.instance.currentUser;
+    // The server refuses notifications until a temporary password is replaced.
+    final userId = user == null || user.mustChangePassword ? null : user.id;
     if (userId == _userId) return;
     _stop();
     _userId = userId;

@@ -108,6 +108,43 @@ class AuthService extends ChangeNotifier {
     );
   }
 
+  /// Email and password sign-in. Throws [AuthApiException] (with
+  /// verificationRequired set when the email still needs its code).
+  Future<void> signInWithEmail(String email, String password) async {
+    final user = await AuthApiService.instance
+        .signInWithEmail(email.trim().toLowerCase(), password);
+    await _startEmailSession(user);
+  }
+
+  /// A correct verification code signs the new account in.
+  Future<void> verifyEmail(String email, String code) async {
+    final user = await AuthApiService.instance
+        .verifyEmail(email.trim().toLowerCase(), code.trim());
+    await _startEmailSession(user);
+  }
+
+  Future<void> _startEmailSession(User user) async {
+    final prefs = await SharedPreferences.getInstance();
+    _demoTimer?.cancel();
+    await prefs.remove(_demoExpiryKey);
+    await prefs.remove(_photoKey);
+    _photoUrl = null;
+    _currentUser = user;
+    notifyListeners();
+  }
+
+  /// Changes the password; also clears a pending temporary-password change.
+  Future<void> changePassword(String currentPassword, String newPassword) async {
+    if (_currentUser == null) throw const AuthException('Not logged in.');
+    try {
+      _currentUser = await AuthApiService.instance
+          .changePassword(currentPassword, newPassword);
+      notifyListeners();
+    } on AuthApiException catch (e) {
+      throw AuthException(e.message);
+    }
+  }
+
   Future<void> logout() async {
     await AuthApiService.instance.logout();
     // Forget the Google choice so the next sign-in can pick another account.

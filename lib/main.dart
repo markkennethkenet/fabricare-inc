@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'config/dev_api_host.dart';
 import 'data/mock_data.dart';
-import 'screens/home/home_shell.dart';
-import 'screens/onboarding/onboarding_screen.dart';
+import 'screens/auth/auth_gate.dart';
 import 'services/api_config.dart';
 import 'services/auth_service.dart';
 import 'services/fabricare_api_service.dart';
@@ -79,24 +78,6 @@ class FabriCareApp extends StatelessWidget {
       scaffoldMessengerKey: _messengerKey,
       theme: AppTheme.light,
       home: const AuthGate(),
-    );
-  }
-}
-
-/// Routes to home when a session exists, otherwise onboarding/login flow.
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: AuthService.instance,
-      builder: (context, _) {
-        if (AuthService.instance.isLoggedIn) {
-          return const HomeShell();
-        }
-        return const OnboardingScreen();
-      },
     );
   }
 }

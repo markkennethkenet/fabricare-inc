@@ -26,17 +26,15 @@ ScanResult scan(String id, DateTime date, String fabric,
     );
 
 void main() {
-  testWidgets('login offers Google only and explains a build without it',
-      (tester) async {
+  testWidgets('login offers Google and email sign-in', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
     expect(find.text('Know your fabric.\nCare for it right.'), findsOneWidget);
     await tester.pumpAndSettle(); // the silent sign-in attempt finds no account
     expect(find.text('Continue with Google'), findsOneWidget);
-    expect(find.text('We only use your Google name and email.'),
-        findsOneWidget);
-    for (final gone in ['Continue with Apple', 'Sign Up', 'Password', 'Email']) {
-      expect(find.textContaining(gone), findsNothing, reason: gone);
-    }
+    expect(find.text('Sign in with email'), findsOneWidget);
+    expect(find.text('New here? Create an account with email'), findsOneWidget);
+    expect(find.text('We only use your name and email.'), findsOneWidget);
+    expect(find.textContaining('Continue with Apple'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

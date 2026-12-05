@@ -119,9 +119,11 @@ def _notify_for_activity(activity_log_id, user, action, status):
     def to_user(kind, title, body):
         create_notification(user_id, kind, title, body, activity_log_id)
 
+    welcome = ("welcome", "Welcome to FabriCare",
+               "Scan a garment to identify its fabric, check for damage and get care advice.")
     if action == "register" and ok:
-        to_user("welcome", "Welcome to FabriCare",
-                "Scan a garment to identify its fabric, check for damage and get care advice.")
+        if user.get("email_verified", True):  # email sign-ups are welcomed once verified
+            to_user(*welcome)
         notify_admins("new_user", "New user registered", f"{name} ({user.get('email', '')}) created an account.",
                       activity_log_id, exclude=user_id)
     elif action == "login" and ok:
@@ -134,6 +136,11 @@ def _notify_for_activity(activity_log_id, user, action, status):
             notify_admins("security_alert", "Repeated failed sign-ins",
                           f"{FAILED_SIGN_IN_ALERT} failed sign-ins for {user.get('email', name)} in 15 minutes.",
                           activity_log_id)
+    elif action == "verify_email" and ok:
+        to_user(*welcome)
+    elif action == "reset_password" and ok:
+        to_user("security", "Your password was reset",
+                "You reset your password with an email code, and every device was signed out.")
     elif action == "change_password" and ok:
         to_user("security", "Your password was changed",
                 "If you didn't change it, contact the FabriCare administrator.")
