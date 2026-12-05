@@ -1,0 +1,47 @@
+# Secrets: copy .env.example to .env and keep the real file local.
+.env
+.env.*
+!.env.example
+*.pem
+*.jks
+*.keystore
+key.properties
+android/key.properties
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+android/build/
+android/.gradle/
+android/app/build/
+android/local.properties
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/ephemeral/
+linux/flutter/ephemeral/
+macos/Flutter/ephemeral/
+windows/flutter/ephemeral/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.venv-*/
+venv/
+.pytest_cache/
+
+# IDE and hosting tools
+.idea/
+*.iml
+.vscode/
+.vercel/
+
+# Large local model archives (published models are tracked individually)
+model/*.zip
+
+# Release builds go to the LMS and landing page, not the repository
+*.apk
+*.aab

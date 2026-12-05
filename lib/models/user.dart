@@ -6,6 +6,9 @@ class User {
   final String location;
   final DateTime createdAt;
 
+  /// 'admin' or 'user'. Older servers send no role, which means a regular user.
+  final String role;
+
   const User({
     required this.id,
     required this.fullName,
@@ -13,7 +16,10 @@ class User {
     this.phone = '',
     this.location = '',
     required this.createdAt,
+    this.role = 'user',
   });
+
+  bool get isAdmin => role == 'admin';
 
   String get initials {
     final parts = fullName.trim().split(' ');
@@ -32,6 +38,7 @@ class User {
       phone: (map['phone'] as String?) ?? '',
       location: (map['location'] as String?) ?? '',
       createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
+      role: (map['role'] as String?) ?? 'user',
     );
   }
 
@@ -48,6 +55,7 @@ class User {
       phone: (json['phone'] as String?) ?? '',
       location: (json['location'] as String?) ?? '',
       createdAt: createdAt,
+      role: (json['role'] as String?) ?? 'user',
     );
   }
 
@@ -60,6 +68,7 @@ class User {
       'phone': phone,
       'location': location,
       'created_at': createdAt.millisecondsSinceEpoch,
+      'role': role,
     };
   }
 
@@ -70,6 +79,7 @@ class User {
     String? phone,
     String? location,
     DateTime? createdAt,
+    String? role,
   }) {
     return User(
       id: id ?? this.id,
@@ -78,6 +88,7 @@ class User {
       phone: phone ?? this.phone,
       location: location ?? this.location,
       createdAt: createdAt ?? this.createdAt,
+      role: role ?? this.role,
     );
   }
 }

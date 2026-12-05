@@ -4,6 +4,7 @@ import '../../data/mock_data.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/section_card.dart';
+import '../admin/activity_log_screen.dart';
 import '../auth/login_screen.dart';
 import 'edit_profile_screen.dart';
 
@@ -136,6 +137,16 @@ class ProfileScreen extends StatelessWidget {
                             label: 'Clear scan history',
                             destructive: true,
                             onTap: () => _confirmClear(context),
+                          ),
+                        if (user.isAdmin)
+                          _SettingsTile(
+                            icon: Icons.admin_panel_settings_outlined,
+                            label: 'Activity log',
+                            subtitle: 'Administrator · audit trail of all users',
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                  builder: (_) => const ActivityLogScreen()),
+                            ),
                           ),
                         _SettingsTile(
                           icon: Icons.info_outline_rounded,

@@ -7,6 +7,7 @@ from flask import Blueprint, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 from mysql.connector import Error as MySqlError
 
+from activity_log import MODULE_ACCOUNT, MODULE_AUTH, STATUS_FAILED, log_activity
 from database import PostgresUnavailable, get_connection, insert_user
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
@@ -27,6 +28,7 @@ def _user_row_to_dict(row):
         "phone": row[3] or "",
         "location": row[4] or "",
         "created_at": row[5],
+        "role": (row[6] if len(row) > 6 else None) or "user",
     }
 
 
@@ -35,7 +37,7 @@ def _fetch_user_by_id(user_id):
         cursor = conn.cursor()
         cursor.execute(
             """
-            SELECT id, full_name, email, phone, location, created_at
+            SELECT id, full_name, email, phone, location, created_at, role
             FROM users WHERE id = %s
             """,
             (user_id,),
@@ -52,7 +54,7 @@ def _fetch_user_by_email(email):
         cursor = conn.cursor()
         cursor.execute(
             """
-            SELECT id, full_name, email, phone, location, created_at
+            SELECT id, full_name, email, phone, location, created_at, role
             FROM users WHERE email = %s
             """,
             (email.lower().strip(),),
@@ -151,6 +153,7 @@ def demo_sign_in():
     user = _fetch_user_by_id(int(user_id))
     if user is None:
         return jsonify({"error": "Demo account is unavailable."}), 503
+    log_activity(user, "login", MODULE_AUTH, "Signed in with the demo code.")
     return jsonify({"user": user, "token": _create_token(user["id"], expires_at), "expires_at": expires_at})
 
 
@@ -175,6 +178,7 @@ def register():
 
     user = _fetch_user_by_id(user_id)
     token = _create_token(user_id)
+    log_activity(user, "register", MODULE_ACCOUNT, "Created an account with email and password.")
     return jsonify({"token": token, "user": user}), 201
 
 
@@ -191,7 +195,7 @@ def login():
         cursor = conn.cursor()
         cursor.execute(
             """
-            SELECT id, full_name, email, phone, location, created_at, password_hash
+            SELECT id, full_name, email, phone, location, created_at, role, password_hash
             FROM users WHERE email = %s
             """,
             (email,),
@@ -200,14 +204,17 @@ def login():
         cursor.close()
 
     if row is None:
+        log_activity(None, "login", MODULE_AUTH, "Sign-in attempt for an unknown email.",
+                     STATUS_FAILED, email=email)
         return jsonify({"error": "No account found with this email."}), 401
 
-    stored_hash = row[6]
-    if not check_password_hash(stored_hash, password):
+    user = _user_row_to_dict(row[:7])
+    if not check_password_hash(row[7], password):
+        log_activity(user, "login", MODULE_AUTH, "Sign-in failed: incorrect password.", STATUS_FAILED)
         return jsonify({"error": "Incorrect password."}), 401
 
-    user = _user_row_to_dict(row[:6])
     token = _create_token(user["id"])
+    log_activity(user, "login", MODULE_AUTH, "Signed in with email and password.")
     return jsonify({"token": token, "user": user})
 
 
@@ -271,6 +278,9 @@ def google_sign_in():
             user_id = insert_user(conn, name, email, generate_password_hash(secrets.token_urlsafe(32)),
                                   int(time.time() * 1000))
         user = _fetch_user_by_id(user_id)
+    if created:
+        log_activity(user, "register", MODULE_ACCOUNT, "Created an account with Google sign-in.")
+    log_activity(user, "login", MODULE_AUTH, "Signed in with Google.")
     picture = claims.get("picture")
     return jsonify({
         "token": _create_token(user["id"]), "user": user, "created": created,
@@ -280,9 +290,11 @@ def google_sign_in():
 
 @auth_bp.route("/logout", methods=["POST"])
 def logout():
-    _, token = _auth_user()
+    user, token = _auth_user()
     if token:
         _delete_token(token)
+    if user:
+        log_activity(user, "logout", MODULE_AUTH, "Signed out.")
     return jsonify({"message": "Logged out."})
 
 
@@ -327,6 +339,10 @@ def update_profile():
         cursor.close()
 
     updated = _fetch_user_by_id(user["id"])
+    changed = [label for key, label in (("full_name", "name"), ("email", "email"), ("phone", "phone"),
+                                        ("location", "location")) if (updated or {}).get(key) != user.get(key)]
+    log_activity(updated or user, "update_profile", MODULE_ACCOUNT,
+                 "Updated profile: " + (", ".join(changed) if changed else "no changes") + ".")
     return jsonify({"user": updated})
 
 
@@ -353,6 +369,8 @@ def change_password():
         cursor.close()
 
     if row is None or not check_password_hash(row[0], current_password):
+        log_activity(user, "change_password", MODULE_ACCOUNT, "Current password was incorrect.",
+                     STATUS_FAILED)
         return jsonify({"error": "Current password is incorrect."}), 401
 
     with get_connection() as conn:
@@ -363,4 +381,5 @@ def change_password():
         )
         cursor.close()
 
+    log_activity(user, "change_password", MODULE_ACCOUNT, "Changed the account password.")
     return jsonify({"message": "Password updated."})

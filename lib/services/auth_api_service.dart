@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/activity_log.dart';
 import '../models/user.dart';
 import 'api_config.dart';
 
@@ -150,6 +151,41 @@ class AuthApiService {
 
     final body = jsonDecode(response.body) as Map<String, dynamic>;
     return User.fromJson(body['user'] as Map<String, dynamic>);
+  }
+
+  /// Administrators only: one page of the audit trail, newest first.
+  Future<ActivityLogPage> fetchActivityLogs({
+    String search = '',
+    String? action,
+    String? module,
+    String? status,
+    String? role,
+    DateTime? from,
+    DateTime? to,
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    final query = <String, String>{
+      if (search.trim().isNotEmpty) 'q': search.trim(),
+      if (action != null) 'action': action,
+      if (module != null) 'module': module,
+      if (status != null) 'status': status,
+      if (role != null) 'role': role,
+      if (from != null) 'from': '${from.millisecondsSinceEpoch}',
+      if (to != null) 'to': '${to.millisecondsSinceEpoch}',
+      'limit': '$limit',
+      'offset': '$offset',
+    };
+    final response = await _send(http.get(
+      Uri.parse('${ApiConfig.baseUrl}/admin/activity-logs')
+          .replace(queryParameters: query),
+      headers: _headers(withAuth: true),
+    ));
+    if (response.statusCode != 200) {
+      throw AuthApiException(_errorMessage(response));
+    }
+    return ActivityLogPage.fromJson(
+        jsonDecode(response.body) as Map<String, dynamic>);
   }
 
   Future<User> _parseAuthResponse(http.Response response) async {

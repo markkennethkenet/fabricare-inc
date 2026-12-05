@@ -17,6 +17,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from assessment import CONFIG, SUPPORT, assess, normalize_user_inputs
 from image_processing import quality_for, framing_hint, merge_detections, aggregate_fabrics
+from admin_routes import admin_bp
 from auth_routes import auth_bp
 from database import init_schema, ping_database
 from model_runtime import (
@@ -32,6 +33,7 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = CONFIG["input"]["maximum_upload_bytes"]
 CORS(app)
 app.register_blueprint(auth_bp)
+app.register_blueprint(admin_bp)
 
 BASE_DIR = Path(__file__).resolve().parent
 
