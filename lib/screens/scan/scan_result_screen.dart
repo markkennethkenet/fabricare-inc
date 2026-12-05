@@ -548,6 +548,35 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                       ],
                     ),
                   ],
+                  if (observations.any((item) => item['severity_index'] is Map))
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('Severity of findings'),
+                      children: [
+                        for (final item in observations)
+                          if (item['severity_index'] case final Map severity)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                  '${_display(item['type'])} · ${item['location'] ?? _display(item['view'])}'),
+                              subtitle: Text([
+                                if (severity['score'] case final num index)
+                                  'Severity index: ${index.toStringAsFixed(3)} / 1'
+                                else
+                                  'Severity score unavailable',
+                                if (severity['explanation']
+                                    case final String note)
+                                  note,
+                                if (severity['coverage_ratio']
+                                    case final num coverage)
+                                  'Box coverage: ${(100 * coverage).toStringAsFixed(1)}% of photo',
+                                if (severity['width_ratio']
+                                    case final num width)
+                                  'Box width: ${(100 * width).toStringAsFixed(1)}% of photo width',
+                              ].join('\n')),
+                            ),
+                      ],
+                    ),
                   if (damage.isNotEmpty)
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,

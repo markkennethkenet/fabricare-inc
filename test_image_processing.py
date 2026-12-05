@@ -20,6 +20,20 @@ class ImageProcessingTests(unittest.TestCase):
         self.assertEqual({d['id'] for d in merged}, {'0:0', '1:0', '0:2', '0:3'})
         self.assertEqual(merge_detections([]), [])
 
+    def test_a_mark_boxed_as_both_stain_and_hole_keeps_the_stronger_label(self):
+        def item(id, kind, confidence, bbox, image=0):
+            return {'id': id, 'type': kind, 'image_index': image, 'view': 'front', 'bbox': bbox,
+                    'confidence': confidence}
+        stain = item('0:0', 'stain', 82, [.30, .30, .20, .20])
+        hole_inside = item('0:1', 'hole', 64, [.35, .35, .08, .08])
+        hole_elsewhere = item('0:2', 'hole', 70, [.70, .70, .08, .08])
+        hole_other_view = item('1:0', 'hole', 64, [.35, .35, .08, .08], image=1)
+        merged = merge_detections([stain, hole_inside, hole_elsewhere, hole_other_view])
+        self.assertEqual({d['id'] for d in merged}, {'0:0', '0:2', '1:0'})
+        # When the hole is the stronger label on the same mark, the hole stays.
+        strong_hole = item('0:3', 'hole', 91, [.32, .32, .15, .15])
+        self.assertEqual({d['id'] for d in merge_detections([stain, strong_hole])}, {'0:3'})
+
     def test_probability_aggregation_and_vote_fallback(self):
         result = aggregate_fabrics([{'probabilities': {'a': .8, 'b': .2}},
                                    {'probabilities': {'a': .4, 'b': .6}}])

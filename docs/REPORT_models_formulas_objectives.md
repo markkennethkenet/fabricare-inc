@@ -87,6 +87,12 @@ The trained Decision Tree picks the laundry mode from 24 scan features. The app 
 
 **7. Automated care-risk alerts** are added for an opening, stain, pilling, needle mark, colour bleeding, felting (wool), water marks (silk), heat (polyester) and dye transfer (denim).
 
+## Per-defect severity index
+
+Manuscript Equation (13) combines coverage, dimension, and defect type into a severity index on a 0–1 scale: `S = w1 * Pn + w2 * Dn + w3 * Tn`. [Lin et al. (2024), Section 4](https://doi.org/10.1007/s44267-024-00047-w) provides a precedent for combining weighted defect characteristics. FabriCare uses bounding-box area divided by photo area for `Pn` and box width divided by photo width for `Dn`.
+
+In `assessment_config.json`, enter documented values under `damage_severity`. Set `weights` using the keys `coverage`, `dimension`, and `defect_type` with values that sum to 1. Add validated ratings on the 0–1 scale under `type_scores`, keyed by the detector's defect labels, and record the evaluator data source in `source`. For an agreed 0–5 rubric, divide each defect type's mean rating by 5. Until those inputs are supplied, the scan result explains which inputs are needed. The manuscript's illustrative stain inputs produce **0.235** and are reserved for the worked example and its test. The index describes an individual finding, and the garment-level health score uses its own calculation below.
+
 ## Fabric health score
 
 The health score removes the AHP weight of each damage type present. The weights sum to 1, so the score stays between 0 and 100 without rescaling.

@@ -1,7 +1,8 @@
 import unittest
 from datetime import date
+from unittest.mock import patch
 
-from assessment import assess, normalize_user_inputs
+from assessment import CONFIG, assess, normalize_user_inputs
 
 
 class AssessmentTests(unittest.TestCase):
@@ -139,6 +140,29 @@ class AssessmentTests(unittest.TestCase):
         self.assertTrue(HEALTH_WEIGHTS_SOURCE)
         result = assess("cotton", [{"type": "hole", "confidence": 90, "area_ratio": 0.05}])
         self.assertEqual(result["health_assessment"]["weights_source"], HEALTH_WEIGHTS_SOURCE)
+
+    def test_severity_reports_missing_calibration_without_assuming_a_type_rating(self):
+        finding = {"type": "stain", "confidence": 90, "bbox": [0.1, 0.1, 0.24, 0.05 / 0.24]}
+        result = assess("cotton", [finding])
+        severity = result["condition_assessment"]["observations"][0]["severity_index"]
+        self.assertIsNone(severity["score"])
+        self.assertIn("approved severity weights", severity["explanation"])
+        self.assertIn("an evaluator rating", severity["explanation"])
+        self.assertEqual(severity["coverage_basis"], "bounding_box")
+        self.assertAlmostEqual(severity["coverage_ratio"], 0.05)
+        self.assertEqual(severity["width_ratio"], 0.24)
+
+    def test_severity_handles_missing_geometry_and_unconfirmed_findings(self):
+        settings = {"source": "Manuscript example for testing", "type_scores": {"stain": 0.60},
+                    "weights": {"coverage": 0.50, "dimension": 0.25, "defect_type": 0.25}}
+        findings = [{"type": "stain", "confirmed": True},
+                    {"type": "stain", "confidence": 40, "bbox": [0.1, 0.1, 0.24, 0.05 / 0.24]}]
+        with patch.dict(CONFIG, damage_severity=settings):
+            result = assess("cotton", findings)
+        measured, pending = [item["severity_index"] for item in result["condition_assessment"]["observations"]]
+        self.assertIsNone(measured["score"])
+        self.assertIn("a measured defect box", measured["explanation"])
+        self.assertEqual(pending, {"score": None, "explanation": "Confirm this finding to assess severity."})
 
     def test_low_score_candidates_stay_for_review_without_changing_health_or_lifespan(self):
         today = date(2026, 11, 16)

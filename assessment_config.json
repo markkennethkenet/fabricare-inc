@@ -15,6 +15,11 @@
     "minimum_brightness": 45,
     "maximum_brightness": 220
   },
+  "damage_severity": {
+    "source": null,
+    "weights": {},
+    "type_scores": {}
+  },
   "health_weights": {
     "source": "Provisional: the earlier team weights rescaled to sum to 1. Replace with the expert AHP survey (python ahp.py responses.csv --write-config).",
     "weights": {

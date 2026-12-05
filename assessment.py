@@ -70,6 +70,7 @@ REFERENCES = {
     "R": ("Canadian Conservation Institute · Textile care and risks from water", "https://www.canada.ca/en/conservation-institute/services/preventive-conservation/guidelines-collections/textiles-costumes.html"),
     "S": ("Jahromi et al. (2009) · Condition-based health index and its grade bands", "https://doi.org/10.1109/MEI.2009.4802595"),
     "T": ("Benkirane et al. (2019) · Garment damage weighted by AHP", "https://doi.org/10.1177/1558925019854773"),
+    "U": ("Lin et al. (2024), Section 4 · Weighted fabric defect scoring", "https://doi.org/10.1007/s44267-024-00047-w"),
 }
 
 SUPPORT = {
@@ -165,6 +166,47 @@ def photo_location(detection):
     return f"{photo} · {('upper', 'middle', 'lower')[row]} {('left', 'center', 'right')[column]}"
 
 
+def normalized_fraction(value):
+    return type(value) in (int, float) and 0 <= value <= 1
+
+
+def defect_severity(detection, confirmed):
+    """Apply manuscript Equation 13 to a supported finding with calibrated inputs."""
+    kind = detection["type"]
+    if not finding_counts(kind, detection.get("confidence"), confirmed):
+        return {"score": None, "explanation": "Confirm this finding to assess severity."}
+
+    box = detection.get("bbox")
+    width, height = box[2:4] if box and len(box) == 4 else (None, None)
+    has_geometry = normalized_fraction(width) and normalized_fraction(height) and width > 0 and height > 0
+    # The detector's box dimensions are normalized against the full photo.
+    coverage = width * height if has_geometry else None
+    result = {"score": None, "coverage_basis": "bounding_box" if has_geometry else None,
+              "coverage_ratio": coverage, "width_ratio": width if has_geometry else None}
+
+    settings = CONFIG["damage_severity"]
+    weights = settings["weights"]
+    type_score = settings["type_scores"].get(kind)
+    source = settings["source"]
+    inputs = {"coverage": coverage, "dimension": width, "defect_type": type_score}
+    component_weights = [weights.get(name) for name in inputs]
+    missing = []
+    if not has_geometry:
+        missing.append("a measured defect box")
+    if not all(normalized_fraction(value) for value in component_weights) or abs(sum(component_weights) - 1) > 1e-6:
+        missing.append("approved severity weights")
+    if not normalized_fraction(type_score):
+        missing.append("an evaluator rating for this defect type")
+    if not missing and (not isinstance(source, str) or not source.strip()):
+        missing.append("the evaluator data source")
+    if missing:
+        return {**result, "explanation": "Needed: " + ", ".join(missing) + "."}
+
+    score = min(1.0, sum(weights[name] * value for name, value in inputs.items()))
+    return {**result, "score": score,
+            "source": source, "explanation": "Based on bounding-box coverage and width relative to the photo."}
+
+
 def condition_for(detections, detector_available, reviewed, quality_limited, coverage_limited):
     observations = []
     for detection in detections:
@@ -178,6 +220,7 @@ def condition_for(detections, detector_available, reviewed, quality_limited, cov
             "area_ratio": detection.get("area_ratio"),
             "model_score": detection.get("confidence") if not confirmed else None,
             "severity": None,
+            "severity_index": defect_severity(detection, confirmed),
             "provenance": "user_reported" if confirmed else "model_predicted",
             "explanation": SUPPORT[kind],
         })
@@ -205,15 +248,15 @@ def condition_for(detections, detector_available, reviewed, quality_limited, cov
     return section(
         GUIDANCE if confirmed_types else "experimental_estimate" if pending else INSUFFICIENT,
         provenance,
-        "Severity and fabric strength need separate assessment. Box coverage measures the marked part of the photo "
+        "Fabric strength requires separate assessment. Box coverage measures the marked part of the photo "
         "and changes with framing. The scan covers only the photographed surfaces."
         + (" Photo quality limits the assessment." if quality_limited else "")
         + (" Detector coverage was incomplete." if coverage_limited else ""),
-        ["A", "B", "I"], category=category, observations=observations, detector_available=detector_available,
+        ["A", "B", "I"] + (["U"] if observations else []), category=category,
+        observations=observations, detector_available=detector_available,
         reviewed=reviewed, quality_limited=quality_limited, coverage_limited=coverage_limited,
     )
-
-
+#fabricare characteristics at durability and care
 FABRIC_CONTEXT = {
     "cotton": ("Keep dark or strongly dyed items separate from lights before any permitted wash.",
                "Sorting by colour reduces dye transfer during laundering.", ["G"], True),

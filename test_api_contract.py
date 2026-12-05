@@ -267,6 +267,30 @@ class ApiContractTests(unittest.TestCase):
         data['findings'][1]['confirmed'] = 'yes'
         self.assertEqual(self.client.post('/review-damage', json=data).status_code, 400)
 
+    def test_manuscript_severity_example_survives_scan_and_review(self):
+        # These are illustrative values from Equation 13, supplied only to this test.
+        calibration = {'source': 'Manuscript worked example', 'type_scores': {'stain': 0.60},
+                       'weights': {'coverage': 0.50, 'dimension': 0.25, 'defect_type': 0.25}}
+        finding = {'id': '0:0', 'type': 'stain', 'label': 'stain', 'confidence': 90,
+                   'area_ratio': 0.05, 'bbox': [0.1, 0.1, 0.24, 0.05 / 0.24],
+                   'view': 'front', 'image_index': 0, 'status': 'Possible'}
+        with patch.dict(self.api.CONFIG, damage_severity=calibration), \
+                patch.object(self.api, 'damage_model', MagicMock(names={0: 'stain'})), \
+                patch.object(self.api, 'detect_damage', return_value=[finding]):
+            scan = self.client.post('/predict/hybrid', data={'image': self.photo()})
+            review = self.client.post('/review-damage', json={
+                'fabric_type': 'cotton', 'findings': [{**finding, 'confirmed': True}],
+            })
+        for response in (scan, review):
+            self.assertEqual(response.status_code, 200)
+            body = response.get_json()
+            index = body['condition_assessment']['observations'][0]['severity_index']
+            self.assertAlmostEqual(index['score'], 0.235)
+            self.assertEqual(index['source'], 'Manuscript worked example')
+            self.assertEqual(index['coverage_basis'], 'bounding_box')
+            self.assertIn('U', {ref['id'] for ref in body['references']})
+            self.assertEqual(body['health_score'], round(100 * (1 - self.api.CONFIG['health_weights']['weights']['stain'])))
+
     def test_damage_review_refreshes_the_care_advice(self):
         features = {name: 0.5 for name in self.api.IMAGE_CARE_FEATURES}
         features.update(luminance_mean=200.0, saturation_mean=0.05, dark_fraction=0.0)

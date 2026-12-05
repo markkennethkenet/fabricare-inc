@@ -596,6 +596,7 @@ def damage_labels():
     return list(damage_model.names.values()) if damage_model is not None else []
 
 
+# Scan flow ng fabricare
 def analyze_upload(*, hybrid):
     try:
         uploads, legacy = uploaded_views()
@@ -613,7 +614,7 @@ def analyze_upload(*, hybrid):
                                 "no_fabric": True, "per_image": [public_image(r) for r in records]}), 422
             failed_quality = any(not r["quality"]["passed"] for r in records)
             if failed_quality and (hybrid or not legacy):
-                # Dark, overexposed or blurry photos are never analyzed (outline defense panel); allow_low_quality is
+                # Dark, overexposed or blurry photos are never analyzed; allow_low_quality is
                 # no longer honoured. Only the old single-image /analyze form keeps its legacy behaviour.
                 return jsonify({"error": "Retake the photo: it is too dark, too bright or blurry to analyze.",
                                 "quality_rejected": True,
