@@ -17,7 +17,9 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from assessment import CONFIG, SUPPORT, assess, normalize_user_inputs
 from image_processing import quality_for, framing_hint, merge_detections, aggregate_fabrics
+from admin_routes import admin_bp
 from auth_routes import auth_bp
+from notifications import notifications_bp
 from database import init_schema, ping_database
 from model_runtime import (
     FabricCNN, FabricDecisionTree, FabricEnsemble, FabricGLCM72, FabricMobileNet,
@@ -32,6 +34,8 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = CONFIG["input"]["maximum_upload_bytes"]
 CORS(app)
 app.register_blueprint(auth_bp)
+app.register_blueprint(admin_bp)
+app.register_blueprint(notifications_bp)
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -557,10 +561,25 @@ def upload_too_large(_error):
     return jsonify({"error": "Images exceed the upload limit. Use smaller photos."}), 413
 
 
+# The server runs several threads so live notification streams and account requests never wait for
+# a scan. Scans still run one at a time: the inference models are shared and not thread-safe.
+SCAN_PATHS = {"/quality", "/predict/hybrid", "/analyze", "/review-damage"}
+scan_lock = Lock()
+
+
 @app.before_request
 def start_scan_timer():
-    if request.method == "POST" and request.path in {"/quality", "/predict/hybrid", "/analyze"}:
-        g.scan_started = monotonic()
+    if request.method == "POST" and request.path in SCAN_PATHS:
+        scan_lock.acquire()
+        g.holds_scan_lock = True
+        if request.path != "/review-damage":
+            g.scan_started = monotonic()
+
+
+@app.teardown_request
+def release_scan_lock(_error):
+    if g.pop("holds_scan_lock", False):
+        scan_lock.release()
 
 
 @app.after_request
@@ -596,6 +615,7 @@ def damage_labels():
     return list(damage_model.names.values()) if damage_model is not None else []
 
 
+# Scan flow ng fabricare
 def analyze_upload(*, hybrid):
     try:
         uploads, legacy = uploaded_views()
@@ -612,9 +632,11 @@ def analyze_upload(*, hybrid):
                                          "Retake it with the camera pointed at the garment's fabric.",
                                 "no_fabric": True, "per_image": [public_image(r) for r in records]}), 422
             failed_quality = any(not r["quality"]["passed"] for r in records)
-            if failed_quality and (hybrid or not legacy) and request.form.get("allow_low_quality") != "true":
-                return jsonify({"error": "Review image quality and retake or continue anyway.",
-                                "quality_requires_confirmation": True,
+            if failed_quality and (hybrid or not legacy):
+                # Dark, overexposed or blurry photos are never analyzed; allow_low_quality is
+                # no longer honoured. Only the old single-image /analyze form keeps its legacy behaviour.
+                return jsonify({"error": "Retake the photo: it is too dark, too bright or blurry to analyze.",
+                                "quality_rejected": True,
                                 "per_image": [public_image(r) for r in records]}), 422
             model_type, model = selected_classifier()
             detections = []

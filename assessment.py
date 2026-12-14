@@ -1,6 +1,6 @@
 """Versioned condition and care rules for the scan and damage-review endpoints."""
 import json
-import math
+import re
 from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 
@@ -23,21 +23,31 @@ SURVEY_TOTAL_YEARS = 5.2
 SURVEY_CURRENT_AGE_YEARS = 2.6
 COTTON_TOTAL_YEARS = SURVEY_TOTAL_YEARS - (0.168 * 1.2 + 0.145 * 5.5 / 12 + 0.029 * 9.7 / 12)
 FIBRE_OFFSET_YEARS = {"cotton": 0.0, "denim": 0.0, "linen": 0.0, "polyester": 5.5 / 12, "silk": 2.2, "wool": 1.2}
-# Ten more wears per year shortened lifespan by about two months; washing less often than every 30 wears added up
-# to 4.8 years compared with washing after every wear (section 4.1).
 WEARS_PER_YEAR = {"rarely": 12, "weekly": 52, "several_times_a_week": 156, "daily": 312}
 WASHES_PER_WEEK = {"rarely": 1 / 12, "monthly": 0.25, "weekly": 1.0, "multiple_per_week": 3.0}
+# Use effects are the unstandardised coefficients (B) of the study's final lifespan-in-years model (Block 4):
+# each extra wear per year changes lifespan by -0.018 years (10 wears = about 2 months), and each higher laundering
+# bracket adds 0.792 years (bracket 6 = 4.8 years longer than washing after every wear). The laundering brackets are
+# 0 = after every wear, 1 = 2-3 wears, 2 = 4-5, 3 = 6-10, 4 = 11-19, 5 = 20-29 and 6 = 30 or more wears.
+YEARS_PER_WEAR_PER_YEAR = -0.018
+YEARS_PER_LAUNDERING_BRACKET = 0.792
+LAUNDERING_BRACKET_STARTS = (2, 4, 6, 11, 20, 30)  # wears per wash at which brackets 1-6 begin
+# The effects are measured from the survey's average garment, which the 5.2-year mean describes (Table 2, all
+# countries): "once a week" is the median typical wear frequency, and the mean laundering bracket is 1.128
+# (43.7% every wear, 27.6% 2-3, 15.3% 4-5, 6.3% 6-10, 2.6% 11-19, 1.7% 20-29, 2.8% 30 or more).
 REFERENCE_WEARS_PER_YEAR = 52
-REFERENCE_WEARS_PER_WASH = 3
+REFERENCE_LAUNDERING_BRACKET = 0.276 + 2 * 0.153 + 3 * 0.063 + 4 * 0.026 + 5 * 0.017 + 6 * 0.028
+# The survey's highest wear category was "several times a week", so the wear effect is not extended past it.
+SURVEY_MAX_WEARS_PER_YEAR = WEARS_PER_YEAR["several_times_a_week"]
 # The study's model explains about 22% of the variation in lifespan, so estimates are shown as a wide range.
 RANGE_LOW, RANGE_HIGH = 0.6, 1.4
-# FabriCare assumptions, not study figures: how visible damage shortens the remaining estimate.
-DAMAGE_LIFESPAN_FACTOR = {"hole": (0.75, None), "pilling": (0.9, 0.8), "stain": (0.95, 0.9), "needlemark": (0.98, 0.95),
-                          "discoloration": (0.97, 0.95)}
-CONFIRMED_HOLE_MAX_MONTHS = 6
-# FabriCare visible-condition health score: points removed per finding type (candidate, confirmed).
-HEALTH_DEDUCTIONS = {"hole": (20, 40), "pilling": (10, 20), "stain": (8, 15), "needlemark": (5, 10),
-                     "discoloration": (6, 12)}
+# Fabric Health Score weights: the share of the score each damage type removes. They come from the expert AHP
+# survey (ahp.py, Saaty 1980), the method Benkirane et al. (2019) used to weight garment damage, and sum to 1.
+HEALTH_WEIGHTS = CONFIG["health_weights"]["weights"]
+HEALTH_WEIGHTS_SOURCE = CONFIG["health_weights"]["source"]
+if abs(sum(HEALTH_WEIGHTS.values()) - 1) > 0.01:
+    raise RuntimeError("assessment_config.json health_weights must sum to 1.")
+# Grade bands of the condition-based health index of Jahromi et al. (2009): 85, 70 and 50 out of 100.
 HEALTH_GRADES = ((85, "Excellent"), (70, "Good"), (50, "Fair"), (0, "Poor"))
 
 REFERENCES = {
@@ -58,6 +68,9 @@ REFERENCES = {
     "P": ("Levi’s · Dark denim and dye transfer", "https://help.levi.com/hc/en-us/articles/34797976189709-Dark-denim-and-dye-transfer"),
     "Q": ("Cotton et al. (2020) · Colour change and dye transfer in colder, shorter wash cycles", "https://eprints.whiterose.ac.uk/id/eprint/154480/"),
     "R": ("Canadian Conservation Institute · Textile care and risks from water", "https://www.canada.ca/en/conservation-institute/services/preventive-conservation/guidelines-collections/textiles-costumes.html"),
+    "S": ("Jahromi et al. (2009) · Condition-based health index and its grade bands", "https://doi.org/10.1109/MEI.2009.4802595"),
+    "T": ("Benkirane et al. (2019) · Garment damage weighted by AHP", "https://doi.org/10.1177/1558925019854773"),
+    "U": ("Lin et al. (2024), Section 4 · Weighted fabric defect scoring", "https://doi.org/10.1007/s44267-024-00047-w"),
 }
 
 SUPPORT = {
@@ -153,6 +166,47 @@ def photo_location(detection):
     return f"{photo} · {('upper', 'middle', 'lower')[row]} {('left', 'center', 'right')[column]}"
 
 
+def normalized_fraction(value):
+    return type(value) in (int, float) and 0 <= value <= 1
+
+
+def defect_severity(detection, confirmed):
+    """Apply manuscript Equation 13 to a supported finding with calibrated inputs."""
+    kind = detection["type"]
+    if not finding_counts(kind, detection.get("confidence"), confirmed):
+        return {"score": None, "explanation": "Confirm this finding to assess severity."}
+
+    box = detection.get("bbox")
+    width, height = box[2:4] if box and len(box) == 4 else (None, None)
+    has_geometry = normalized_fraction(width) and normalized_fraction(height) and width > 0 and height > 0
+    # The detector's box dimensions are normalized against the full photo.
+    coverage = width * height if has_geometry else None
+    result = {"score": None, "coverage_basis": "bounding_box" if has_geometry else None,
+              "coverage_ratio": coverage, "width_ratio": width if has_geometry else None}
+
+    settings = CONFIG["damage_severity"]
+    weights = settings["weights"]
+    type_score = settings["type_scores"].get(kind)
+    source = settings["source"]
+    inputs = {"coverage": coverage, "dimension": width, "defect_type": type_score}
+    component_weights = [weights.get(name) for name in inputs]
+    missing = []
+    if not has_geometry:
+        missing.append("a measured defect box")
+    if not all(normalized_fraction(value) for value in component_weights) or abs(sum(component_weights) - 1) > 1e-6:
+        missing.append("approved severity weights")
+    if not normalized_fraction(type_score):
+        missing.append("an evaluator rating for this defect type")
+    if not missing and (not isinstance(source, str) or not source.strip()):
+        missing.append("the evaluator data source")
+    if missing:
+        return {**result, "explanation": "Needed: " + ", ".join(missing) + "."}
+
+    score = min(1.0, sum(weights[name] * value for name, value in inputs.items()))
+    return {**result, "score": score,
+            "source": source, "explanation": "Based on bounding-box coverage and width relative to the photo."}
+
+
 def condition_for(detections, detector_available, reviewed, quality_limited, coverage_limited):
     observations = []
     for detection in detections:
@@ -166,6 +220,7 @@ def condition_for(detections, detector_available, reviewed, quality_limited, cov
             "area_ratio": detection.get("area_ratio"),
             "model_score": detection.get("confidence") if not confirmed else None,
             "severity": None,
+            "severity_index": defect_severity(detection, confirmed),
             "provenance": "user_reported" if confirmed else "model_predicted",
             "explanation": SUPPORT[kind],
         })
@@ -193,15 +248,15 @@ def condition_for(detections, detector_available, reviewed, quality_limited, cov
     return section(
         GUIDANCE if confirmed_types else "experimental_estimate" if pending else INSUFFICIENT,
         provenance,
-        "Severity and fabric strength need separate assessment. Box coverage measures the marked part of the photo "
+        "Fabric strength requires separate assessment. Box coverage measures the marked part of the photo "
         "and changes with framing. The scan covers only the photographed surfaces."
         + (" Photo quality limits the assessment." if quality_limited else "")
         + (" Detector coverage was incomplete." if coverage_limited else ""),
-        ["A", "B", "I"], category=category, observations=observations, detector_available=detector_available,
+        ["A", "B", "I"] + (["U"] if observations else []), category=category,
+        observations=observations, detector_available=detector_available,
         reviewed=reviewed, quality_limited=quality_limited, coverage_limited=coverage_limited,
     )
-
-
+#fabricare characteristics at durability and care
 FABRIC_CONTEXT = {
     "cotton": ("Keep dark or strongly dyed items separate from lights before any permitted wash.",
                "Sorting by colour reduces dye transfer during laundering.", ["G"], True),
@@ -218,6 +273,82 @@ FABRIC_CONTEXT = {
 }
 RESTRICTED_WASH = {"professional_only", "dry_clean_only", "do_not_wash"}
 
+SUPPORTED_FABRICS_TEXT = "cotton, denim, linen, polyester, silk and wool"
+# Fiber words on care labels: the supported fabric each counts as, or None when the app has no model for it.
+LABEL_FIBERS = {
+    "cotton": "cotton", "denim": "denim", "linen": "linen", "flax": "linen", "polyester": "polyester",
+    "silk": "silk", "wool": "wool", "merino": "wool", "lambswool": "wool", "cashmere": "wool",
+    "nylon": None, "polyamide": None, "spandex": None, "elastane": None, "lycra": None, "acrylic": None,
+    "rayon": None, "viscose": None, "modal": None, "lyocell": None, "tencel": None, "acetate": None,
+    "triacetate": None, "bamboo": None, "hemp": None, "ramie": None, "jute": None, "polypropylene": None,
+    "olefin": None, "leather": None, "suede": None,
+    # Philippine fibers and fabrics outside the six supported ones.
+    "abaca": None, "piña": None, "pina": None, "pineapple": None, "jusi": None, "sinamay": None, "banana": None,
+}
+LABEL_TOKEN = re.compile(r"(\d+(?:\.\d+)?)\s*%|\b(" + "|".join(sorted(LABEL_FIBERS, key=len, reverse=True)) + r")\b")
+
+
+def label_fibers(composition):
+    """Fibers named in the entered fiber content, in label order, as (fiber, percent or None, supported fabric).
+
+    A percentage belongs to the fiber right after it ("80% nylon") or, failing that, right before it ("nylon 80%").
+    """
+    entries, waiting, last = [], None, None
+    for number, word in LABEL_TOKEN.findall(composition.casefold()):
+        if number:
+            if last is not None:
+                last[1], last = float(number), None
+            else:
+                waiting = float(number)
+            continue
+        fabric = LABEL_FIBERS[word]
+        entry = [fabric or word, waiting, fabric]
+        entries.append(entry)
+        last, waiting = (entry if waiting is None else None), None
+    merged = {}
+    for name, percent, fabric in entries:
+        if name in merged:
+            if percent is not None:
+                merged[name][1] = (merged[name][1] or 0) + percent
+        else:
+            merged[name] = [name, percent, fabric]
+    return [tuple(entry) for entry in merged.values()]
+
+
+def main_label_fiber(fibers):
+    """The fiber with the largest share, or the first one listed when the label gives no percentages."""
+    if not fibers:
+        return None
+    if any(percent is not None for _, percent, _ in fibers):
+        return max(fibers, key=lambda fiber: -1 if fiber[1] is None else fiber[1])
+    return fibers[0]
+
+
+def fabric_support(composition, fabric_type, fabric_confidence, fabric_threshold=None):
+    """Flags a garment that is, or may be, outside the six fabrics the app identifies.
+
+    The entered fiber content decides when it names a fiber; otherwise a photo score below the review threshold
+    means the garment may be an unsupported fabric, because the classifier only knows the six supported ones.
+    """
+    fibers = label_fibers(composition)
+    main = main_label_fiber(fibers)
+    if main is not None and main[2] is None:
+        share = f"{main[1]:g}% " if main[1] is not None else ""
+        return {"detected": True, "trigger": "fiber_label", "fiber": main[0], "title": "Unsupported fabric type",
+                "message": f"The fiber content you entered is mainly {share}{main[0]}, which is not one of the six "
+                           f"supported fabrics ({SUPPORTED_FABRICS_TEXT}). Fabric-specific care and lifespan are "
+                           "not applied; follow the garment's care label."}
+    if main is not None:
+        others = [name for name, _, fabric in fibers if fabric is None]
+        note = (f"Blend: mainly {main[0]} with {', '.join(others)}. The main fiber is supported." if others else None)
+        return {"detected": False, "trigger": None, "fiber": main[0], "note": note}
+    if isinstance(fabric_confidence, (int, float)) and fabric_confidence < review_threshold(fabric_threshold):
+        return {"detected": True, "trigger": "low_confidence", "fiber": None, "title": "Possibly unsupported fabric",
+                "message": f"The photo does not clearly match any of the six supported fabrics "
+                           f"({SUPPORTED_FABRICS_TEXT}). It may be an unsupported fabric such as nylon or spandex. "
+                           "Enter the fiber content from the care label, or retake the photo."}
+    return {"detected": False, "trigger": None, "fiber": None, "note": None}
+
 
 def guidance(action, reason, selected_because, refs, restriction=""):
     return {"action": action, "reason": reason, "selected_because": selected_because, "restriction": restriction,
@@ -233,10 +364,14 @@ def care_for(fabric_type, fabric_confidence, inputs, condition, fabric_threshold
                   if kind != "denim" and composition in {kind, f"100% {kind}"}), None)
     if composition == "100% merino wool":
         fiber = "wool"
+    main = main_label_fiber(label_fibers(composition))
+    if fiber is None and main is not None and main[2] not in (None, "denim"):
+        fiber = main[2]  # a blend's main fiber, e.g. "95% cotton, 5% spandex"
+    unsupported_label = main is not None and main[2] is None
     verified_wool = composition in {"100% wool", "100% merino wool"}
     predicted = fabric_type.casefold()
     needs_confirmation = (fabric_confidence is None or fabric_confidence < review_threshold(fabric_threshold)
-                          or condition["quality_limited"] or predicted not in FABRIC_CONTEXT)
+                          or condition["quality_limited"] or predicted not in FABRIC_CONTEXT or unsupported_label)
     # A fibre the user entered counts; a photo guess that needs confirmation chooses no fabric-specific advice.
     material = fiber or (None if needs_confirmation else predicted)
     conflicts = wash == "conflicting" or (wash == "dry_clean_only" and label["professional"] == "do_not_dry_clean")
@@ -389,28 +524,26 @@ def care_for(fabric_type, fabric_confidence, inputs, condition, fabric_threshold
 
 
 def health_assessment(condition):
-    """Score the visible condition from 0 to 100 using the damage findings.
+    """FHS = 100 x (1 - sum of the AHP weights of the damage types present), graded by the Jahromi et al. bands.
 
-    Each finding type removes points once; confirmed findings count fully and candidates count about half.
-    Candidates below care_model.DAMAGE_MIN_CONFIDENCE are left for review and remove nothing.
-    Findings covering under 2% of the photo remove 70% of the points. The weights are FabriCare assumptions.
+    A damage type is present when the user confirmed it or the detector found it at or above its tested confidence
+    level (care_model.DAMAGE_MIN_CONFIDENCE); weaker candidates stay for review and remove nothing. Each type counts
+    once. Types without a weight (wrinkles, or discoloration until it is surveyed) do not change the score.
     """
     if not condition["detector_available"] and not condition["observations"]:
         return None
     deductions = []
-    for kind, (candidate_points, confirmed_points) in HEALTH_DEDUCTIONS.items():
+    for kind, weight in HEALTH_WEIGHTS.items():
         items = [item for item in condition["observations"]
                  if item["type"] == kind and finding_counts(kind, item.get("model_score"), item["confirmed"])]
         if not items:
             continue
         confirmed = any(item["confirmed"] for item in items)
-        area = max((item.get("area_ratio") or 0) for item in items)
-        points = (confirmed_points if confirmed else candidate_points) * (1.0 if area >= 0.02 else 0.7)
-        deductions.append({"type": kind, "points": round(points, 1),
+        deductions.append({"type": kind, "weight": weight, "points": round(100 * weight, 1),
                            "provenance": "user_reported" if confirmed else "model_predicted"})
-    score = max(0, round(100 - sum(d["points"] for d in deductions)))
+    score = max(0, round(100 * (1 - sum(d["weight"] for d in deductions))))
     grade = next(name for floor, name in HEALTH_GRADES if score >= floor)
-    return {"score": score, "grade": grade, "deductions": deductions}
+    return {"score": score, "grade": grade, "deductions": deductions, "weights_source": HEALTH_WEIGHTS_SOURCE}
 
 
 def lifespan_estimate(fabric_type, condition, inputs, today=None):
@@ -426,20 +559,19 @@ def lifespan_estimate(fabric_type, condition, inputs, today=None):
                 "effect_months": round(total * 12), "source": "D"}]
     wears = WEARS_PER_YEAR.get(inputs["use_frequency"])
     if wears is not None:
-        months = max(-24.0, min(12.0, -2.0 * (wears - REFERENCE_WEARS_PER_YEAR) / 10))
-        total += months / 12
-        factors.append({"factor": f"Wear frequency: {inputs['use_frequency'].replace('_', ' ')}",
-                        "effect_months": round(months), "source": "D"})
+        years = YEARS_PER_WEAR_PER_YEAR * (min(wears, SURVEY_MAX_WEARS_PER_YEAR) - REFERENCE_WEARS_PER_YEAR)
+        total += years
+        capped = " (counted as several times a week, the survey's highest category)" \
+            if wears > SURVEY_MAX_WEARS_PER_YEAR else ""
+        factors.append({"factor": f"Wear frequency: {inputs['use_frequency'].replace('_', ' ')}{capped}",
+                        "effect_months": round(years * 12), "source": "D"})
     washes = WASHES_PER_WEEK.get(inputs["washing_frequency"])
     if wears is not None and washes is not None:
-        per_wash = max(1.0, (wears / 52) / washes)
-
-        def washing_benefit(value):
-            return 4.8 * math.log(min(value, 30)) / math.log(30)
-
-        years = max(-2.0, min(2.0, washing_benefit(per_wash) - washing_benefit(REFERENCE_WEARS_PER_WASH)))
+        per_wash = max(1, round((wears / 52) / washes))
+        bracket = sum(per_wash >= start for start in LAUNDERING_BRACKET_STARTS)
+        years = YEARS_PER_LAUNDERING_BRACKET * (bracket - REFERENCE_LAUNDERING_BRACKET)
         total += years
-        factors.append({"factor": f"About {per_wash:.0f} wear(s) between washes", "effect_months": round(years * 12),
+        factors.append({"factor": f"About {per_wash} wear(s) between washes", "effect_months": round(years * 12),
                         "source": "D"})
     if inputs["purchase_date"]:
         age = max(0.0, (today - date.fromisoformat(inputs["purchase_date"])).days / 365.25)
@@ -453,25 +585,14 @@ def lifespan_estimate(fabric_type, condition, inputs, today=None):
         factors.append({"factor": "Age unknown: average current garment age assumed", "effect_months": -round(age * 12),
                         "source": "D"})
     remaining = max(0.0, total - age) * 12
-    confirmed = {item["type"] for item in condition["observations"] if item["confirmed"]}
-    # Low-score candidates are shown for review but do not shorten the estimate.
-    pending = {item["type"] for item in condition["observations"]
-               if not item["confirmed"] and finding_counts(item["type"], item.get("model_score"))}
-    for kind, (candidate_factor, confirmed_factor) in DAMAGE_LIFESPAN_FACTOR.items():
-        if kind in confirmed and confirmed_factor is not None:
-            factor = confirmed_factor
-        elif kind in pending or kind in confirmed:
-            factor = candidate_factor
-        else:
-            continue
+    # Visible damage scales the remaining time by the Fabric Health Score: a condition-based health index ties a
+    # lower condition score to a shorter remaining life (Jahromi et al., 2009). Low-score candidates change nothing.
+    health = health_assessment(condition)
+    if health is not None and health["score"] < 100:
         before = remaining
-        remaining *= factor
-        factors.append({"factor": f"{'Confirmed' if kind in confirmed else 'Possible'} {kind}",
-                        "effect_months": -round(before - remaining), "source": "fabricare_assumption"})
-    if "hole" in confirmed and remaining > CONFIRMED_HOLE_MAX_MONTHS:
-        factors.append({"factor": "Confirmed opening: repair suggested before further wear",
-                        "effect_months": -round(remaining - CONFIRMED_HOLE_MAX_MONTHS), "source": "fabricare_assumption"})
-        remaining = CONFIRMED_HOLE_MAX_MONTHS
+        remaining *= health["score"] / 100
+        factors.append({"factor": f"Visible condition: Fabric Health Score {health['score']}/100",
+                        "effect_months": -round(before - remaining), "source": "health_index"})
     central = round(remaining)
     return {"central": central, "low": round(remaining * RANGE_LOW), "high": round(remaining * RANGE_HIGH),
             "factors": factors}
@@ -526,9 +647,9 @@ def durability_and_outlook(condition, inputs, fabric_type="uncertain", today=Non
         ESTIMATE, "reference_estimate",
         "An estimate, not a prediction for this garment. It starts from typical garment lifespans in a five-country "
         "wardrobe survey (Laitala and Klepp, 2020), adjusts for fibre, wear and washing frequency, subtracts the "
-        "garment's age and reduces the result for visible damage. That survey's model explains about a fifth of the "
-        "variation between garments, so the range is wide. Damage adjustments are FabriCare assumptions.",
-        ["C", "D", "I"] + (["L"] if "hole" in confirmed else []),
+        "garment's age and scales the result by the Fabric Health Score, so visible damage shortens it. That survey's "
+        "model explains about a fifth of the variation between garments, so the range is wide.",
+        ["C", "D", "I", "S", "T"] + (["L"] if "hole" in confirmed else []),
         remaining_months=estimate["central"], remaining_months_low=estimate["low"],
         remaining_months_high=estimate["high"], factors=estimate["factors"], summary=summary,
     )
@@ -565,6 +686,7 @@ def assess(fabric_type, detections, user_inputs=None, today=None, *, fabric_conf
     return {
         "methodology_version": METHOD_VERSION,
         "fabric_needs_confirmation": needs_confirmation,
+        "unsupported_fabric": fabric_support(inputs["composition"], fabric_type, fabric_confidence, fabric_threshold),
         "condition_assessment": condition,
         "lifespan": lifespan,
         "six_month_outlook": outlook,

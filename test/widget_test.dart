@@ -335,7 +335,11 @@ void main() {
             {
               'type': 'stain',
               'location': 'Front photo · upper left',
-              'confirmed': false
+              'confirmed': false,
+              'severity_index': {
+                'score': null,
+                'explanation': 'Needed: an evaluator rating for this defect type.'
+              },
             }
           ],
         },
@@ -391,5 +395,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(
         find.textContaining('Oregon State University Extension'), findsWidgets);
+
+    final severity = find.text('Severity of findings');
+    await tester.ensureVisible(severity);
+    await tester.pumpAndSettle();
+    await tester.tap(severity);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Severity score unavailable'), findsOneWidget);
+    expect(find.textContaining('Needed: an evaluator rating'), findsOneWidget);
   });
 }

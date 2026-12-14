@@ -103,22 +103,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       : null,
                 ),
                 const SizedBox(height: 14),
-                // A Google account's email identifies it, so it is read-only.
+                // The email is verified and identifies the account, so it is read-only.
                 TextFormField(
                   controller: _email,
-                  enabled: !_google && !_saving,
-                  autofillHints: const [AutofillHints.email],
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
+                  enabled: false,
                   decoration: InputDecoration(
                     labelText: 'Email address',
-                    helperText: _google ? 'From your Google account' : null,
+                    helperText: _google
+                        ? 'From your Google account'
+                        : 'Your verified sign-in email',
                     prefixIcon: const Icon(Icons.email_outlined),
                   ),
-                  validator: (value) =>
-                      value == null || !value.trim().contains('@')
-                          ? 'Enter a valid email'
-                          : null,
                 ),
                 const SizedBox(height: 14),
                 TextFormField(

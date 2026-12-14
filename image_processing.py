@@ -67,17 +67,36 @@ def box_iou(a, b):
     return intersection / union if union > 0 else 0
 
 
+def overlap_of_smaller(a, b):
+    """Share of the smaller box that lies inside the other box."""
+    x = max(a[0], b[0])
+    y = max(a[1], b[1])
+    width = max(0, min(a[0] + a[2], b[0] + b[2]) - x)
+    height = max(0, min(a[1] + a[3], b[1] + b[3]) - y)
+    smaller = min(a[2] * a[3], b[2] * b[3])
+    return width * height / smaller if smaller > 0 else 0
+
+
+# A dark stain and a hole can look alike, so the detector may box the same mark as both. Overlapping boxes of
+# these two types are treated as one mark, like class-agnostic non-maximum suppression: the stronger label stays.
+CONFUSABLE_TYPES = {"hole", "stain"}
+SAME_MARK_OVERLAP = 0.6
+
+
 def merge_detections(detections):
     """NMS: keep highest confidence same-type box per overlapping region in ONE image.
 
-    Different views/images are never merged: 2D coordinates cannot establish
+    A hole box and a stain box on the same mark (overlap of at least 60% of the smaller box) keep only the
+    higher-confidence label. Different views/images are never merged: 2D coordinates cannot establish
     cross-view identity. The same physical finding may appear in multiple views.
     """
     kept = []
     for detection in sorted(detections, key=lambda d: d['confidence'], reverse=True):
         duplicate = any(detection['image_index'] == old['image_index']
-                        and detection['type'] == old['type']
-                        and box_iou(detection['bbox'], old['bbox']) >= CONFIG['detection']['merge_iou']
+                        and (detection['type'] == old['type']
+                             and box_iou(detection['bbox'], old['bbox']) >= CONFIG['detection']['merge_iou']
+                             or {detection['type'], old['type']} == CONFUSABLE_TYPES
+                             and overlap_of_smaller(detection['bbox'], old['bbox']) >= SAME_MARK_OVERLAP)
                         for old in kept)
         if not duplicate:
             kept.append(detection)

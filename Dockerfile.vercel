@@ -19,6 +19,8 @@ RUN python -m pip install -r requirements-hosting.txt
 
 COPY assessment.py assessment_config.json auth_routes.py database.py db_config.py ./
 COPY care_model.py condition_runtime.py damage_condition.py fabric_presence.py fabricare_api.py garment_mask.py gemini_care.py image_processing.py model_analysis.py model_runtime.py serve_api.py ./
+COPY activity_log.py admin_routes.py email_codes.py mailer.py notifications.py ./
+COPY assets/images/fabricare-icon.png ./assets/images/
 COPY model/ ./model/
 
 CMD ["python", "serve_api.py"]

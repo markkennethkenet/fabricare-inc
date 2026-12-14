@@ -1,3 +1,4 @@
+import logging
 import time
 import tempfile
 from contextlib import contextmanager
@@ -91,6 +92,16 @@ def ensure_database_exists():
         cursor.close()
 
 
+# Columns added to users after the first release. Accounts that existed before email verification
+# count as verified; new sign-ups are inserted with email_verified false.
+USER_COLUMNS = (
+    ("role", "VARCHAR(20) NOT NULL DEFAULT 'user'"),
+    ("email_verified", "BOOLEAN NOT NULL DEFAULT TRUE"),
+    ("must_change_password", "BOOLEAN NOT NULL DEFAULT FALSE"),
+    ("temp_password_expires_at", "BIGINT NULL"),
+)
+
+
 def init_schema():
     if DbConfig.postgres_dsn:
         with get_connection() as conn:
@@ -125,7 +136,92 @@ def init_schema():
             ) ENGINE=InnoDB
             """
         )
+        for column, definition in USER_COLUMNS:
+            cursor.execute(
+                """
+                SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = %s
+                """,
+                (column,),
+            )
+            if cursor.fetchone()[0] == 0:
+                cursor.execute(f"ALTER TABLE users ADD COLUMN {column} {definition}")
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS activity_logs (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NULL,
+                user_name VARCHAR(255) NOT NULL DEFAULT '',
+                user_email VARCHAR(255) NOT NULL DEFAULT '',
+                user_role VARCHAR(20) NOT NULL DEFAULT '',
+                action VARCHAR(64) NOT NULL,
+                module VARCHAR(64) NOT NULL,
+                description VARCHAR(500) NOT NULL DEFAULT '',
+                status VARCHAR(20) NOT NULL DEFAULT 'success',
+                ip_address VARCHAR(64) NOT NULL DEFAULT '',
+                created_at BIGINT NOT NULL,
+                INDEX idx_activity_created (created_at),
+                INDEX idx_activity_user (user_id)
+            ) ENGINE=InnoDB
+            """
+        )
+        _protect_mysql_activity_logs(cursor)
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS email_codes (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                purpose VARCHAR(20) NOT NULL,
+                code_hash VARCHAR(64) NOT NULL,
+                attempts INT NOT NULL DEFAULT 0,
+                created_at BIGINT NOT NULL,
+                expires_at BIGINT NOT NULL,
+                used_at BIGINT NULL,
+                CONSTRAINT fk_email_code_user
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                INDEX idx_email_code_user (user_id, purpose)
+            ) ENGINE=InnoDB
+            """
+        )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS notifications (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                type VARCHAR(40) NOT NULL,
+                title VARCHAR(160) NOT NULL,
+                body VARCHAR(500) NOT NULL DEFAULT '',
+                activity_log_id BIGINT NULL,
+                is_read BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at BIGINT NOT NULL,
+                read_at BIGINT NULL,
+                CONSTRAINT fk_notification_user
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                INDEX idx_notification_user (user_id, id),
+                INDEX idx_notification_unread (user_id, is_read)
+            ) ENGINE=InnoDB
+            """
+        )
         cursor.close()
+
+
+# The audit trail is append-only: the API never updates or deletes rows, and these triggers make
+# the database refuse it too. Users are not foreign keys, so deleting an account keeps its history.
+def _protect_mysql_activity_logs(cursor):
+    for event in ("UPDATE", "DELETE"):
+        name = f"activity_logs_no_{event.lower()}"
+        try:
+            cursor.execute(
+                "SELECT COUNT(*) FROM information_schema.TRIGGERS "
+                "WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = %s", (name,))
+            if cursor.fetchone()[0]:
+                continue
+            cursor.execute(
+                f"CREATE TRIGGER {name} BEFORE {event} ON activity_logs FOR EACH ROW "
+                "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Activity logs are read-only.'")
+        except MySqlError:
+            # Hosted MySQL can refuse triggers without extra privileges; the API stays append-only.
+            logging.warning("Could not create the read-only trigger on activity_logs.")
 
 
 def init_postgres_schema(conn):
@@ -150,19 +246,87 @@ def init_postgres_schema(conn):
             )
         """)
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_auth_user_id ON auth_tokens(user_id)")
+        for column, definition in USER_COLUMNS:
+            cursor.execute(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {column} {definition}")
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS email_codes (
+                id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                purpose VARCHAR(20) NOT NULL,
+                code_hash VARCHAR(64) NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                created_at BIGINT NOT NULL,
+                expires_at BIGINT NOT NULL,
+                used_at BIGINT
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_email_code_user ON email_codes(user_id, purpose)")
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS activity_logs (
+                id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                user_id INTEGER,
+                user_name VARCHAR(255) NOT NULL DEFAULT '',
+                user_email VARCHAR(255) NOT NULL DEFAULT '',
+                user_role VARCHAR(20) NOT NULL DEFAULT '',
+                action VARCHAR(64) NOT NULL,
+                module VARCHAR(64) NOT NULL,
+                description VARCHAR(500) NOT NULL DEFAULT '',
+                status VARCHAR(20) NOT NULL DEFAULT 'success',
+                ip_address VARCHAR(64) NOT NULL DEFAULT '',
+                created_at BIGINT NOT NULL
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_logs(created_at)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_logs(user_id)")
+        cursor.execute("""
+            CREATE OR REPLACE FUNCTION activity_logs_read_only() RETURNS trigger AS $$
+            BEGIN
+                RAISE EXCEPTION 'Activity logs are read-only.';
+            END;
+            $$ LANGUAGE plpgsql
+        """)
+        cursor.execute("DROP TRIGGER IF EXISTS activity_logs_read_only ON activity_logs")
+        cursor.execute("""
+            CREATE TRIGGER activity_logs_read_only BEFORE UPDATE OR DELETE ON activity_logs
+            FOR EACH ROW EXECUTE FUNCTION activity_logs_read_only()
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS notifications (
+                id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                type VARCHAR(40) NOT NULL,
+                title VARCHAR(160) NOT NULL,
+                body VARCHAR(500) NOT NULL DEFAULT '',
+                activity_log_id BIGINT,
+                is_read BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at BIGINT NOT NULL,
+                read_at BIGINT
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_notification_user ON notifications(user_id, id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_notification_unread ON notifications(user_id, is_read)")
 
 
-def insert_user(conn, full_name, email, password_hash, created_at):
+def insert_user(conn, full_name, email, password_hash, created_at, *, role="user", email_verified=True,
+                must_change_password=False, temp_password_expires_at=None):
     sql = """
-        INSERT INTO users (full_name, email, password_hash, phone, location, created_at)
-        VALUES (%s, %s, %s, '', '', %s)
+        INSERT INTO users (full_name, email, password_hash, phone, location, created_at, role,
+                           email_verified, must_change_password, temp_password_expires_at)
+        VALUES (%s, %s, %s, '', '', %s, %s, %s, %s, %s)
     """
+    params = (full_name, email, password_hash, created_at, role, email_verified, must_change_password,
+              temp_password_expires_at)
     with conn.cursor() as cursor:
-        if DbConfig.postgres_dsn:
-            cursor.execute(sql + " RETURNING id", (full_name, email, password_hash, created_at))
-            return cursor.fetchone()[0]
-        cursor.execute(sql, (full_name, email, password_hash, created_at))
-        return cursor.lastrowid
+        return insert_returning_id(cursor, sql, params)
+
+
+def insert_returning_id(cursor, sql, params):
+    """Run an INSERT and return the new row's id on MySQL or PostgreSQL."""
+    if DbConfig.postgres_dsn:
+        cursor.execute(sql + " RETURNING id", params)
+        return cursor.fetchone()[0]
+    cursor.execute(sql, params)
+    return cursor.lastrowid
 
 
 def ping_database():

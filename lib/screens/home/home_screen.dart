@@ -5,6 +5,7 @@ import '../../models/scan_result.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/fabric_thumb.dart';
+import '../../widgets/notification_bell.dart';
 import '../history/garment_profile_screen.dart';
 import '../tips/tips_screen.dart';
 
@@ -89,6 +90,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                   ),
+                  const NotificationBell(),
+                  const SizedBox(width: 8),
                   IconButton.filledTonal(
                     tooltip: 'Open profile',
                     onPressed: widget.onProfile,

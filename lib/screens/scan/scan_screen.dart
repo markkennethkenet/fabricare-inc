@@ -290,7 +290,6 @@ class _ScanScreenState extends State<ScanScreen> {
       final failures = quality
           .where((q) => (q['quality'] as Map)['passed'] != true)
           .toList();
-      var override = false;
       // A photo without fabric (a wall, a cupboard) cannot be scanned at all.
       final noFabric =
           failures.where((q) => (q['quality'] as Map)['no_fabric'] == true);
@@ -313,27 +312,25 @@ class _ScanScreenState extends State<ScanScreen> {
         return;
       }
       if (failures.isNotEmpty) {
+        // Dark, overexposed or blurry photos are never analyzed: the user retakes them.
         setState(() => _stage = null);
-        override = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                      icon: const Icon(Icons.photo_camera_outlined),
-                      title: const Text('Review photo quality'),
-                      content: Text(failures
-                          .map((q) =>
-                              "${_viewTitle(q['view'] as String)}: ${(q['quality'] as Map)['reason']}")
-                          .join('\n\n')),
-                      actions: [
-                        TextButton(
-                            onPressed: () => Navigator.pop(ctx, false),
-                            child: const Text('Retake photos')),
-                        TextButton(
-                            onPressed: () => Navigator.pop(ctx, true),
-                            child: const Text('Continue anyway')),
-                      ],
-                    )) ??
-            false;
-        if (!override || !mounted) return;
+        await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  title: const Text('Retake the photo'),
+                  content: Text([
+                    for (final q in failures)
+                      "${_viewTitle(q['view'] as String)}: ${(q['quality'] as Map)['reason']}",
+                    'Dark, too bright or blurry photos cannot be analyzed.',
+                  ].join('\n\n')),
+                  actions: [
+                    FilledButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Retake photos')),
+                  ],
+                ));
+        return;
       }
       setState(() {
         _stage = _ScanStage.analysis;
@@ -341,13 +338,36 @@ class _ScanScreenState extends State<ScanScreen> {
       });
       step = 'analyzing the photos';
       final response = await api.analyzeImages(images,
-          allowLowQuality: override,
-          modelType: _modelType,
-          userInputs: _userInputs);
+          modelType: _modelType, userInputs: _userInputs);
       if (!mounted) return;
       final canAddView =
           images.length == _requestedViews && _requestedViews < 3;
-      if (response.fabricRejected) {
+      final unsupported = response.unsupportedFabric;
+      if (response.fabricUnsupported) {
+        // The fiber label names a fabric outside the six supported ones; more photos cannot change that.
+        setState(() => _stage = null);
+        final proceed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            icon: const Icon(Icons.block_rounded),
+            title: const Text('UNSUPPORTED FABRIC TYPE'),
+            content: Text([
+              unsupported['message'] as String? ??
+                  'This fabric is not one of the six supported fabrics.',
+              'Visible damage and the health score are still shown.',
+            ].join('\n\n')),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('See result')),
+            ],
+          ),
+        );
+        if (!mounted || proceed != true) return;
+      } else if (response.fabricRejected) {
         // Below the fabric threshold: ask for a better photo and save nothing.
         final nextView = canAddView ? _views[_requestedViews] : null;
         setState(() => _stage = null);
@@ -358,6 +378,9 @@ class _ScanScreenState extends State<ScanScreen> {
             title: const Text('Fabric not identified'),
             content: Text([
               response.rejectionMessage,
+              if (unsupported['detected'] == true &&
+                  unsupported['message'] is String)
+                unsupported['message'] as String,
               'Retake the photo in brighter, even light, close enough to show the weave.',
               if (nextView == 'back')
                 'Or add the back of the same garment.'
@@ -380,7 +403,7 @@ class _ScanScreenState extends State<ScanScreen> {
         return;
       }
       if (response.json['fabric_needs_confirmation'] == true &&
-          !override &&
+          !response.fabricUnsupported &&
           canAddView) {
         final nextView = _views[_requestedViews];
         final guess =

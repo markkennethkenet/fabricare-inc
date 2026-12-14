@@ -22,7 +22,7 @@ class AuthAvailabilityTests(unittest.TestCase):
             ):
                 response = self.client.post('/auth/' + route, json={
                     'full_name': 'Test User', 'email': 'test@example.com',
-                    'password': 'test-password',
+                    'password': 'test-password1',
                 })
                 self.assertEqual(response.status_code, 503)
                 self.assertIn('Account service', response.get_json()['error'])

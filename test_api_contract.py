@@ -199,16 +199,20 @@ class ApiContractTests(unittest.TestCase):
         self.assertNotIn('path', body['per_image'][0])
         self.assertEqual(self.fabric_mock.call_count, 2)
 
-    def test_quality_preflight_and_explicit_override(self):
+    def test_dark_or_blurry_photos_are_rejected_without_override(self):
         result = self.client.post('/quality', data={'images': [self.photo(True)], 'views': '["front"]'})
         self.assertEqual(result.status_code, 200)
         self.assertFalse(result.get_json()['per_image'][0]['quality']['passed'])
         self.fabric_mock.assert_not_called()
-        response = self.client.post('/analyze', data={'images': [self.photo(True)], 'views': '["front"]'})
-        self.assertEqual(response.status_code, 422)
+        for extra in ({}, {'allow_low_quality': 'true'}):
+            with self.subTest(**extra):
+                response = self.client.post('/analyze', data={
+                    'images': [self.photo(True)], 'views': '["front"]', **extra})
+                self.assertEqual(response.status_code, 422)
+                self.assertTrue(response.get_json()['quality_rejected'])
+        hybrid = self.client.post('/predict/hybrid', data={'image': self.photo(True), 'allow_low_quality': 'true'})
+        self.assertEqual(hybrid.status_code, 422)
         self.fabric_mock.assert_not_called()
-        override = self.client.post('/analyze', data={'images': [self.photo(True)], 'views': '["front"]', 'allow_low_quality': 'true'})
-        self.assertEqual(override.status_code, 200)
 
     def test_bad_inputs(self):
         self.assertEqual(self.client.post('/analyze').status_code, 400)
@@ -262,6 +266,30 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(response.get_json()["health_score"], 100)
         data['findings'][1]['confirmed'] = 'yes'
         self.assertEqual(self.client.post('/review-damage', json=data).status_code, 400)
+
+    def test_manuscript_severity_example_survives_scan_and_review(self):
+        # These are illustrative values from Equation 13, supplied only to this test.
+        calibration = {'source': 'Manuscript worked example', 'type_scores': {'stain': 0.60},
+                       'weights': {'coverage': 0.50, 'dimension': 0.25, 'defect_type': 0.25}}
+        finding = {'id': '0:0', 'type': 'stain', 'label': 'stain', 'confidence': 90,
+                   'area_ratio': 0.05, 'bbox': [0.1, 0.1, 0.24, 0.05 / 0.24],
+                   'view': 'front', 'image_index': 0, 'status': 'Possible'}
+        with patch.dict(self.api.CONFIG, damage_severity=calibration), \
+                patch.object(self.api, 'damage_model', MagicMock(names={0: 'stain'})), \
+                patch.object(self.api, 'detect_damage', return_value=[finding]):
+            scan = self.client.post('/predict/hybrid', data={'image': self.photo()})
+            review = self.client.post('/review-damage', json={
+                'fabric_type': 'cotton', 'findings': [{**finding, 'confirmed': True}],
+            })
+        for response in (scan, review):
+            self.assertEqual(response.status_code, 200)
+            body = response.get_json()
+            index = body['condition_assessment']['observations'][0]['severity_index']
+            self.assertAlmostEqual(index['score'], 0.235)
+            self.assertEqual(index['source'], 'Manuscript worked example')
+            self.assertEqual(index['coverage_basis'], 'bounding_box')
+            self.assertIn('U', {ref['id'] for ref in body['references']})
+            self.assertEqual(body['health_score'], round(100 * (1 - self.api.CONFIG['health_weights']['weights']['stain'])))
 
     def test_damage_review_refreshes_the_care_advice(self):
         features = {name: 0.5 for name in self.api.IMAGE_CARE_FEATURES}
