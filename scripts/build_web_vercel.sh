@@ -24,3 +24,7 @@ cd "$repo_dir"
   --dart-define=API_BASE_URL=/api \
   --dart-define=GOOGLE_WEB_CLIENT_ID="${GOOGLE_WEB_CLIENT_ID:-}" \
   --output="$repo_dir/web/dist"
+
+# The landing page is plain HTML, served from the same site at /landing/.
+mkdir -p "$repo_dir/web/dist/landing"
+cp -r "$repo_dir"/landing/{index.html,styles.css,script.js,assets,docs,media} "$repo_dir/web/dist/landing/"

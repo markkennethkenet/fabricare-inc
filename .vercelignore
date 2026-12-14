@@ -42,3 +42,6 @@ web/dist/
 !scan_activity.py
 !model/
 !model/**
+!landing/
+!landing/**
+landing/README.md

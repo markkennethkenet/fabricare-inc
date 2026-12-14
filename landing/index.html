@@ -3,6 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+    // Hosted in a folder: without the closing slash, the page's relative links would point one level too high.
+    if (/\/landing$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);
+  </script>
   <title>FabriCare AI: fabric health and care advice from a photo</title>
   <meta name="description" content="FabriCare AI is an Android app that identifies a garment's fabric from a photo, finds holes, stains, pilling and needle marks, scores its condition, estimates its remaining lifespan and recommends how to wash, dry and iron it.">
   <meta name="theme-color" content="#F7F2E2">
@@ -11,7 +15,7 @@
   <link rel="apple-touch-icon" href="assets/fabricare-icon-180.png">
   <meta property="og:title" content="FabriCare AI">
   <meta property="og:description" content="Know your fabric. Care for it right. Fabric type, condition, lifespan and care advice from one photo.">
-  <meta property="og:image" content="assets/fabricare-icon-180.png">
+  <meta property="og:image" content="https://fabricare1.vercel.app/landing/assets/fabricare-icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
@@ -35,6 +39,7 @@
         <a href="#how">How it works</a>
         <a href="#screens">Screens</a>
         <a href="#demo">Demo</a>
+        <a href="#requirements">Requirements</a>
         <a href="#install">Install</a>
         <a href="#help">Help</a>
         <a href="#team">Team</a>
@@ -59,6 +64,15 @@
         <p class="hero__meta">Version 1.0.5 for Android 7.0 and later<span data-apk-size></span>. Free to use.</p>
       </div>
 
+      <figure class="hero__phones">
+        <div class="phone__frame hero__phone hero__phone--back"><img src="assets/screens/condition.jpg" alt="Fabric condition card in the app: health score 53 out of 100, rated Fair, with a possible hole to review" width="600" height="1298"></div>
+        <div class="phone__frame hero__phone"><img src="assets/screens/home.jpg" alt="FabriCare home screen in the app with the Scan a garment button, history, care guide and a recent scan" width="600" height="1298"></div>
+      </figure>
+    </section>
+
+    <section class="section section--fabrics" id="fabrics" aria-labelledby="fabrics-title">
+      <div class="fabrics">
+        <h2 id="fabrics-title">Six fabrics, each with its own care</h2>
       <figure class="label-stage" aria-labelledby="label-caption">
         <div class="label" id="care-label" aria-live="polite">
           <div class="label__fold" aria-hidden="true"></div>
@@ -75,7 +89,7 @@
           </div>
         </div>
         <figcaption id="label-caption">
-          <span class="label-stage__caption">The six fabrics FabriCare identifies. Pick one to see the drying and ironing advice the app gives for it.</span>
+         <span class="label-stage__caption">Pick a fabric to see the drying and ironing advice the app gives for it.</span>
           <span class="chips" role="group" aria-label="Fabric">
             <button type="button" class="chip" data-fabric="cotton" aria-pressed="true">Cotton</button>
             <button type="button" class="chip" data-fabric="denim" aria-pressed="false">Denim</button>
@@ -86,6 +100,7 @@
           </span>
         </figcaption>
       </figure>
+      </div>
     </section>
 
     <section class="section" id="about" aria-labelledby="about-title">
@@ -154,12 +169,12 @@
 
           <h3 class="subhead">Also in the app</h3>
           <dl class="features">
-            <div><dt>Scan history</dt><dd>Every scan is saved with its photos, so you can reopen it and compare a garment with an earlier scan.</dd></div>
-            <div><dt>Your garment's care label</dt><dd>Enter what the garment's own label allows for washing, temperature, drying and ironing, and the advice stays within those limits.</dd></div>
-            <div><dt>Care guide</dt><dd>Fabric-by-fabric tips for washing, drying, ironing and storage.</dd></div>
-            <div><dt>Notifications</dt><dd>Sign-in alerts and account changes arrive as they happen, with a weekly care reminder if you haven't checked in for a while.</dd></div>
-            <div><dt>Secure accounts</dt><dd>Sign in with Google, or with an email address you verify with a 6-digit code. Forgot your password? Reset it by email.</dd></div>
-            <div><dt>Administrator tools</dt><dd>Add accounts that get a temporary password by email, and review a tamper-proof activity log of every sign-in and change.</dd></div>
+            <div><dt><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5M12 7.5V12l3 2"/></svg>Scan history</dt><dd>Every scan is saved with its photos, so you can reopen it and compare a garment with an earlier scan.</dd></div>
+            <div><dt><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8l2 11h12l2-11M4 8c1.3 1.6 2.7 1.6 4 0 1.3 1.6 2.7 1.6 4 0 1.3 1.6 2.7 1.6 4 0 1.3 1.6 2.7 1.6 4 0"/></svg>Your garment's care label</dt><dd>Enter what the garment's own label allows for washing, temperature, drying and ironing, and the advice stays within those limits.</dd></div>
+            <div><dt><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zm0 0v13"/></svg>Care guide</dt><dd>Fabric-by-fabric tips for washing, drying, ironing and storage.</dd></div>
+            <div><dt><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4"/></svg>Notifications</dt><dd>Sign-in alerts and account changes arrive as they happen, with a weekly care reminder if you haven't checked in for a while.</dd></div>
+            <div><dt><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2"/></svg>Secure accounts</dt><dd>Sign in with Google, or with an email address you verify with a 6-digit code. Forgot your password? Reset it by email.</dd></div>
+            <div><dt><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.5-6 6-6s6 2.5 6 6M16 8h5M16 12h5M18 16h3"/></svg>Administrator tools</dt><dd>Add accounts that get a temporary password by email, and review a tamper-proof activity log of every sign-in and change.</dd></div>
           </dl>
 
           <h3 class="subhead">How the models scored</h3>
@@ -232,11 +247,23 @@
     <section class="section section--demo" id="demo" aria-labelledby="demo-title">
       <div class="demo">
         <div class="demo__head">
-          <h2 id="demo-title">Watch a scan from start to finish</h2>
-          <p>FabriCare scanning a garment, from the first photo to the care plan.</p>
+          <h2 id="demo-title">Watch FabriCare in use</h2>
+          <p>The whole app in under six minutes, for members and administrators. Jump to the part you want.</p>
+          <ol class="demo__chapters">
+            <li><button type="button" data-seek="0"><span>0:00</span> Introduction</button></li>
+            <li><button type="button" data-seek="16"><span>0:16</span> Sign-up and verification</button></li>
+            <li><button type="button" data-seek="54"><span>0:54</span> Scan a garment</button></li>
+            <li><button type="button" data-seek="110"><span>1:50</span> Scan result</button></li>
+            <li><button type="button" data-seek="135"><span>2:15</span> Damage review</button></li>
+            <li><button type="button" data-seek="164"><span>2:44</span> History and care guide</button></li>
+            <li><button type="button" data-seek="195"><span>3:15</span> Admin-created accounts</button></li>
+            <li><button type="button" data-seek="216"><span>3:36</span> Password recovery</button></li>
+            <li><button type="button" data-seek="238"><span>3:58</span> Live alerts</button></li>
+            <li><button type="button" data-seek="290"><span>4:50</span> Activity log</button></li>
+          </ol>
         </div>
         <div class="demo__player">
-          <video controls preload="metadata" playsinline poster="assets/screens/fabric.jpg">
+          <video controls preload="metadata" playsinline poster="assets/demo-poster.jpg" width="1920" height="1080">
             <source src="media/fabricare-demo.mp4" type="video/mp4">
             Your browser can't play this video. <a href="media/fabricare-demo.mp4">Download the demo video</a>.
           </video>
@@ -335,7 +362,7 @@
         </div>
         <div class="split__body">
           <ul class="team">
-            <li><span class="team__name">Carl Khian Aguirre</span><span class="team__role" data-role></span></li>
+            <li><span class="team__name">Carl Khian W. Aguirre</span><span class="team__role" data-role></span></li>
             <li><span class="team__name">Roxane G. Cabanig</span><span class="team__role" data-role></span></li>
             <li><span class="team__name">Mark Kenneth S. Torres</span><span class="team__role" data-role></span></li>
           </ul>

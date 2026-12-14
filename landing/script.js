@@ -88,7 +88,7 @@
 
   chips.forEach((chip) => chip.addEventListener('click', () => showFabric(chip.dataset.fabric, true)));
   label?.addEventListener('animationend', () => label.classList.remove('is-swinging'));
-  showFabric('cotton', true);
+  showFabric('cotton', false);
 
   // ---------------------------------------------------------------- screens tabs
   const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -131,5 +131,10 @@
   source?.addEventListener('error', () => {
     video.removeAttribute('controls');
     if (missing) missing.hidden = false;
+    document.querySelector('.demo__chapters')?.remove();
   });
+  document.querySelectorAll('[data-seek]').forEach((button) => button.addEventListener('click', () => {
+    video.currentTime = Number(button.dataset.seek);
+    video.play().catch(() => {});
+  }));
 })();

@@ -193,13 +193,36 @@ p { margin: 0; }
   color: var(--thread);
 }
 
-/* The woven care label, sewn into the collar seam */
+/* Two real app screens hang over the hero's edge */
+
+.hero__phones { margin: 0; position: relative; align-self: center; padding: 48px 0 0 22%; }
+.hero__phone { position: relative; }
+.hero__phone--back { position: absolute; left: 0; top: 0; width: 70%; }
+
+/* The woven care label, hanging from its own seam */
+
+.fabrics {
+  width: var(--page);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 32px clamp(32px, 6vw, 88px);
+}
 
 .label-stage {
   margin: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 350px minmax(0, 1fr);
+  gap: 0 48px;
   align-items: center;
+}
+.label-stage::before {
+  content: "";
+  grid-column: 1 / -1;
+  height: 2px;
+  opacity: 0.45;
+  background-image: var(--stitch);
+  background-size: 12px 2px;
 }
 
 .label {
@@ -411,6 +434,8 @@ p { margin: 0; }
 }
 .users dt,
 .features dt { font-weight: 700; }
+.features dt { display: flex; align-items: center; gap: 10px; }
+.features dt svg { flex: none; }
 .users dd,
 .features dd { margin: 4px 0 0; color: var(--thread); font-size: 1.0625rem; }
 
@@ -614,6 +639,23 @@ p { margin: 0; }
 }
 .demo__head p { margin-top: 18px; color: rgb(247 242 226 / 0.75); max-width: 30em; }
 
+.demo__chapters { list-style: none; margin: 22px 0 0; padding: 0; }
+.demo__chapters button {
+  font: inherit;
+  font-size: 0.9375rem;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 0;
+  text-align: left;
+  color: var(--ground);
+  background: none;
+  border: 0;
+  border-top: 1px solid rgb(247 242 226 / 0.16);
+  cursor: pointer;
+}
+.demo__chapters button:hover { color: var(--gold); }
+.demo__chapters span { display: inline-block; width: 3.2em; color: var(--gold); font-variant-numeric: tabular-nums; }
+
 .demo__player {
   position: relative;
   aspect-ratio: 16 / 9;
@@ -761,21 +803,16 @@ p { margin: 0; }
 
   .hero { grid-template-columns: minmax(0, 1fr); }
   .hero__copy { padding-top: 40px; }
-  .label-stage { order: 2; margin-top: 16px; }
-  /* Without the collar seam above it, the label hangs from its own stitch line. */
-  .label-stage::before {
-    content: "";
-    align-self: stretch;
-    height: 2px;
-    color: var(--ink);
-    opacity: 0.45;
-    background-image: var(--stitch);
-    background-size: 12px 2px;
-  }
+  .hero__phones { width: min(420px, 100%); margin-inline: auto; }
 
   .split,
+  .fabrics,
   .demo { grid-template-columns: minmax(0, 1fr); }
   .split__head { position: static; }
+  /* The video comes before its chapter list, so a tapped chapter plays in view. */
+  .demo__head { display: contents; }
+  .demo__head p { margin-top: -14px; }
+  .demo__chapters { order: 1; margin-top: 0; }
   .section h2 { max-width: 16ch; }
 }
 
@@ -785,6 +822,8 @@ p { margin: 0; }
   .hero h1 { font-size: clamp(3.25rem, 17vw, 4.75rem); }
   .label__body { padding: 22px 24px 26px; }
   .label__fabric { font-size: 4rem; }
+  .label-stage { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .label-stage::before { justify-self: stretch; }
 
   .users,
   .features { grid-template-columns: minmax(0, 1fr); }
