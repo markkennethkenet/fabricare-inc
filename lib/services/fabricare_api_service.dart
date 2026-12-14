@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../models/damage_detection.dart';
 import '../models/scan_result.dart';
 import 'api_config.dart';
+import 'auth_api_service.dart';
 
 class ScanApiException implements Exception {
   final String message;
@@ -155,7 +156,10 @@ class FabricCareApiService {
     final response = await http
         .post(
           Uri.parse('${ApiConfig.baseUrl}/review-damage'),
-          headers: {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            ...AuthApiService.instance.sessionHeader,
+          },
           body: jsonEncode({
             'fabric_type': scan.fabricType,
             'fabric_confidence':
@@ -211,6 +215,10 @@ class FabricCareApiService {
     final request = http.MultipartRequest(
         'POST', Uri.parse('${ApiConfig.baseUrl}$endpoint'));
     request.fields.addAll(fields);
+    // Photo checks are not activities, so only the analysis names the account.
+    if (endpoint != '/quality') {
+      request.headers.addAll(AuthApiService.instance.sessionHeader);
+    }
     if (!legacy) {
       request.fields['views'] = jsonEncode(images.map((i) => i.view).toList());
     }

@@ -39,5 +39,6 @@ web/dist/
 !email_codes.py
 !mailer.py
 !notifications.py
+!scan_activity.py
 !model/
 !model/**

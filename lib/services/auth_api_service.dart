@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -355,6 +356,30 @@ class AuthApiService {
           'ticket': body['ticket'] as String,
           'after': '$afterId'
         });
+  }
+
+  /// Sends the session with a scan, so the activity log shows who made it.
+  Map<String, String> get sessionHeader => _token == null || _token!.isEmpty
+      ? const {}
+      : {'Authorization': 'Bearer $_token'};
+
+  /// Records deleted scans in the activity log. Scans live on this device, so
+  /// the deletion has already happened; being offline must not report an error.
+  Future<void> reportScansDeleted(int count,
+      {String? fabricType, bool cleared = false}) async {
+    if (count < 1 || sessionHeader.isEmpty) return;
+    try {
+      _json(await _post(
+          '/scans/deleted',
+          {
+            'count': count,
+            if (fabricType != null) 'fabric_type': fabricType,
+            if (cleared) 'cleared': true,
+          },
+          withAuth: true));
+    } catch (_) {
+      debugPrint('The scan deletion could not be added to the activity log.');
+    }
   }
 
   Future<User> _parseAuthResponse(http.Response response) async {

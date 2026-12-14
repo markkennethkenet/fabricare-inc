@@ -20,6 +20,7 @@ from image_processing import quality_for, framing_hint, merge_detections, aggreg
 from admin_routes import admin_bp
 from auth_routes import auth_bp
 from notifications import notifications_bp
+from scan_activity import scan_activity_bp
 from database import init_schema, ping_database
 from model_runtime import (
     FabricCNN, FabricDecisionTree, FabricEnsemble, FabricGLCM72, FabricMobileNet,
@@ -36,6 +37,7 @@ CORS(app)
 app.register_blueprint(auth_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(notifications_bp)
+app.register_blueprint(scan_activity_bp)
 
 BASE_DIR = Path(__file__).resolve().parent
 

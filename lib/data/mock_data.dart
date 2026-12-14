@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 
@@ -7,6 +9,7 @@ import '../services/history_store.dart';
 import 'package:flutter/material.dart';
 
 import '../models/user.dart';
+import '../services/auth_api_service.dart';
 import '../services/fabricare_api_service.dart';
 
 class FabricTip {
@@ -161,14 +164,21 @@ class AppData extends ChangeNotifier {
 
   Future<void> deleteScan(String id) async {
     if (_store == null || _userId == null) return;
+    final scan = history.where((s) => s.id == id).firstOrNull;
     await _store!.delete(_userId!, id);
     notifyListeners();
+    if (scan == null) return;
+    unawaited(AuthApiService.instance
+        .reportScansDeleted(1, fabricType: scan.fabricType));
   }
 
   Future<void> clearHistory() async {
     if (_store == null || _userId == null) return;
+    final count = history.length;
     await _store!.clear(_userId!);
     notifyListeners();
+    unawaited(
+        AuthApiService.instance.reportScansDeleted(count, cleared: true));
   }
 
   static const tips = <FabricTip>[
