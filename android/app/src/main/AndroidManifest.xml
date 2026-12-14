@@ -4,7 +4,7 @@
 <!-- The camera plugin declares CAMERA itself. Scans never record audio, so drop its microphone request. -->
 <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
     <application
-        android:label="fabricare"
+        android:label="FabriCare"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">
