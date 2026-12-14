@@ -4,7 +4,7 @@ import os
 
 
 def main():
-    from database import init_schema
+    from database import defer_schema, init_schema
     from fabricare_api import app
     from waitress import serve
 
@@ -14,6 +14,8 @@ def main():
     except Exception:
         # Scanning does not need the database, so keep serving: account routes answer 503 and
         # /health/ready reports database_connected=false until the database responds.
+        # The table setup is retried on the first connection after the database returns.
+        defer_schema()
         # Do not expose connection details or credentials in hosted logs.
         logging.error("Database initialization failed. Check the configured database and TLS settings. "
                       "Scanning stays available; sign-in is unavailable until the database responds.")

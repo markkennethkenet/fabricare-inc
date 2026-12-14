@@ -1,4 +1,5 @@
 import logging
+import threading
 import time
 import tempfile
 from contextlib import contextmanager
@@ -59,8 +60,42 @@ def _connect_postgres():
     return psycopg.connect(**params)
 
 
+# A hosted database can be asleep when the API starts. init_schema() then fails, so the first
+# connection after the database returns finishes the table setup before any account query runs.
+SCHEMA_RETRY_SECONDS = 5
+_schema_lock = threading.RLock()
+_schema_pending = False
+_schema_running = False
+_schema_retry_at = 0.0
+
+
+def defer_schema():
+    """Call after a failed startup init_schema() to have get_connection() retry it."""
+    global _schema_pending
+    _schema_pending = True
+
+
+def _finish_pending_schema():
+    global _schema_pending, _schema_running, _schema_retry_at
+    with _schema_lock:  # other requests wait here instead of querying half-built tables
+        if not _schema_pending or _schema_running or time.monotonic() < _schema_retry_at:
+            return  # done, called from init_schema() itself, or tried moments ago
+        _schema_running = True
+        try:
+            init_schema()
+            _schema_pending = False
+            logging.info("Database schema is ready after a delayed start.")
+        except Exception:
+            _schema_retry_at = time.monotonic() + SCHEMA_RETRY_SECONDS
+            raise
+        finally:
+            _schema_running = False
+
+
 @contextmanager
 def get_connection(use_database=True):
+    if _schema_pending:
+        _finish_pending_schema()
     if DbConfig.postgres_dsn:
         import psycopg
 
