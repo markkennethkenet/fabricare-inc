@@ -1,11 +1,11 @@
 {
-    "name": "fabricare",
-    "short_name": "fabricare",
+    "name": "FabriCare",
+    "short_name": "FabriCare",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F7F2E2",
+    "theme_color": "#F7F2E2",
+    "description": "Identify a garment's fabric, check it for damage and get care advice from a photo.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
