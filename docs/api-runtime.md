@@ -160,8 +160,7 @@ signature, expiry, issuer and audience (FabriCare's web and Android client IDs, 
 requires a verified email. A new email creates an account named after the Google
 profile with an unusable random password hash; an existing email signs in to that
 account, so its saved scans stay. The response matches `/auth/login` plus `created`
-and `picture`. The app offers Google sign-in only; `/auth/register` and `/auth/login`
-remain for older app builds. The app has the web client ID built in
+and `picture`. The app also offers email sign-in with a verified address. The app has the web client ID built in
 (`ApiConfig.googleWebClientId`; `--dart-define=GOOGLE_WEB_CLIENT_ID` overrides it).
 The Android OAuth client is registered for package `com.example.fabricare` and the
 SHA-1 of the debug key that signs the APKs; a different signing key needs its SHA-1
