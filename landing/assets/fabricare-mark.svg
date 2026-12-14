@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="FabriCare">
+  <!-- The hexagon and F from the official FabriCare icon, without the small wordmark so it stays sharp at small sizes. -->
+  <path d="M50 3 91 26.5v47L50 97 9 73.5v-47z" fill="#F6DC9E"/>
+  <path d="M50 14.5 81 32.25v35.5L50 85.5 19 67.75v-35.5z" fill="#F0A500"/>
+  <path d="M39 30h25v9.5H49.5v7.5h12.5v9.5H49.5V70H39z" fill="#fff"/>
+</svg>

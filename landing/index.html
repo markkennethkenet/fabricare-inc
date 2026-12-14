@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FabriCare AI: fabric health and care advice from a photo</title>
+  <meta name="description" content="FabriCare AI is an Android app that identifies a garment's fabric from a photo, finds holes, stains, pilling and needle marks, scores its condition, estimates its remaining lifespan and recommends how to wash, dry and iron it.">
+  <meta name="theme-color" content="#F7F2E2">
+  <link rel="icon" type="image/svg+xml" href="assets/fabricare-mark.svg">
+  <link rel="icon" type="image/png" href="assets/favicon-64.png">
+  <link rel="apple-touch-icon" href="assets/fabricare-icon-180.png">
+  <meta property="og:title" content="FabriCare AI">
+  <meta property="og:description" content="Know your fabric. Care for it right. Fabric type, condition, lifespan and care advice from one photo.">
+  <meta property="og:image" content="assets/fabricare-icon-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <!--
+    One place to change the download: every "Download" link uses this URL.
+    Publish the APK as an asset named FabriCare.apk on a GitHub release and this link always serves the newest one.
+  -->
+  <header class="collar">
+    <div class="collar__inner">
+      <a class="brand" href="#top" aria-label="FabriCare AI home">
+        <img src="assets/fabricare-mark.svg" alt="" width="40" height="40">
+        <span>FabriCare <b>AI</b></span>
+      </a>
+      <nav class="nav" aria-label="Sections">
+        <a href="#about">About</a>
+        <a href="#how">How it works</a>
+        <a href="#screens">Screens</a>
+        <a href="#demo">Demo</a>
+        <a href="#install">Install</a>
+        <a href="#help">Help</a>
+        <a href="#team">Team</a>
+      </nav>
+      <a class="button button--download button--small" data-apk href="https://github.com/markkennethkenet/fabricare-inc/releases/latest/download/FabriCare.apk">Download APK</a>
+    </div>
+    <div class="seam" aria-hidden="true"></div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero__copy">
+        <h1 id="hero-title">Know your fabric. Care for it right.</h1>
+        <p class="lede">FabriCare AI is an Android app that looks at a photo of your garment, names the fabric, finds holes, stains, pilling and needle marks, scores its condition and tells you how to wash, dry and iron it.</p>
+        <div class="hero__actions">
+          <a class="button button--download" data-apk href="https://github.com/markkennethkenet/fabricare-inc/releases/latest/download/FabriCare.apk">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Download for Android
+          </a>
+          <a class="textlink" href="#demo">Watch the demo</a>
+        </div>
+        <p class="hero__meta">Version 1.0.5 for Android 7.0 and later<span data-apk-size></span>. Free to use.</p>
+      </div>
+
+      <figure class="label-stage" aria-labelledby="label-caption">
+        <div class="label" id="care-label" aria-live="polite">
+          <div class="label__fold" aria-hidden="true"></div>
+          <div class="label__body">
+            <p class="label__brand"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M12 1.6 21 6.8v10.4L12 22.4 3 17.2V6.8z" fill="#F0A500"/><path d="M9.2 7.4h6.2v1.9h-4v2.3h3.6v1.9h-3.6v3.6H9.2z" fill="#1C1B17"/></svg>FabriCare</p>
+            <p class="label__fabric" data-field="name">Cotton</p>
+            <div class="label__symbols" data-field="symbols"></div>
+            <ul class="label__lines">
+              <li data-field="dry">Line dry it or tumble dry on low.</li>
+              <li data-field="iron">Iron on medium to high while slightly damp.</li>
+              <li data-field="tip">Skip high-heat drying; cotton can shrink with heat.</li>
+            </ul>
+            <p class="label__note">Your garment's own care label always comes first.</p>
+          </div>
+        </div>
+        <figcaption id="label-caption">
+          <span class="label-stage__caption">The six fabrics FabriCare identifies. Pick one to see the drying and ironing advice the app gives for it.</span>
+          <span class="chips" role="group" aria-label="Fabric">
+            <button type="button" class="chip" data-fabric="cotton" aria-pressed="true">Cotton</button>
+            <button type="button" class="chip" data-fabric="denim" aria-pressed="false">Denim</button>
+            <button type="button" class="chip" data-fabric="linen" aria-pressed="false">Linen</button>
+            <button type="button" class="chip" data-fabric="polyester" aria-pressed="false">Polyester</button>
+            <button type="button" class="chip" data-fabric="silk" aria-pressed="false">Silk</button>
+            <button type="button" class="chip" data-fabric="wool" aria-pressed="false">Wool</button>
+          </span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="section" id="about" aria-labelledby="about-title">
+      <div class="split">
+        <div class="split__head">
+          <h2 id="about-title">For clothes that still have wear left in them</h2>
+        </div>
+        <div class="split__body prose">
+          <p>A garment can stay wearable long after its fabric starts to show wear. Pilling and fading change how it looks, and a hole changes whether it can be worn at all. The wrong wash, a dryer that runs too hot or an iron set too high can speed that damage up, often because people aren't sure what the fabric is or how worn it already is.</p>
+          <p>FabriCare AI gives you that answer from your phone camera. It identifies the fabric, shows the visible damage it finds, rates the condition, estimates how many more months of use are left and turns all of it into care advice for that one garment. Looking after clothes this way helps them last longer, so fewer end up thrown away.</p>
+
+          <h3>Who it's for</h3>
+          <dl class="users">
+            <div><dt>Households</dt><dd>Know what a garment is made of and how to wash it before it goes in the machine.</dd></div>
+            <div><dt>Laundry shops</dt><dd>Check the fabric and its condition before choosing how to wash, dry and press it.</dd></div>
+            <div><dt>Clothing and second-hand sellers</dt><dd>Describe a garment's fabric and visible condition honestly before selling it.</dd></div>
+            <div><dt>Students and researchers</dt><dd>A reference for work on image processing, machine learning and recommendation systems.</dd></div>
+          </dl>
+
+          <h3>What the study set out to do</h3>
+          <ol class="objectives">
+            <li>Train, test and compare three ways of identifying fabric from a photo: a convolutional neural network, GLCM texture features with a Decision Tree, and GLCM features with a Support Vector Machine.</li>
+            <li>Train, test and compare a Decision Tree, a Random Forest and a Support Vector Machine for generating care recommendations.</li>
+            <li>Build a mobile app that captures or uploads garment photos and shows the identified fabric with a confidence score.</li>
+            <li>Create a fabric health assessment and lifespan estimate from the garment's visible condition.</li>
+            <li>Combine the chosen models with damage detection to suggest laundry settings and warn about care risks.</li>
+          </ol>
+          <p class="fineprint">FabriCare AI covers cotton, denim, linen, polyester, silk and wool in T-shirts, shirts, blouses, shorts and casual pants. It judges only what a photo can show. It does not replace laboratory testing of fibre content or strength.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="split">
+        <div class="split__head">
+          <h2 id="how-title">From one photo to a care plan</h2>
+          <p class="split__intro">Every scan goes through the same six steps on the FabriCare server.</p>
+        </div>
+        <div class="split__body">
+          <ol class="stitch-steps">
+            <li>
+              <h3>Photograph the garment</h3>
+              <p>Take the front, and add the back or a close-up for a steadier result. The app checks focus, light and framing first and tells you what to fix.</p>
+            </li>
+            <li>
+              <h3>Identify the fabric</h3>
+              <p>A ConvNeXt-Tiny image model names one of the six fabrics and shows how confident it is. If it isn't sure, it asks for a better photo instead of guessing.</p>
+            </li>
+            <li>
+              <h3>Find visible damage</h3>
+              <p>A YOLOv8 detector marks holes, stains, pilling and needle marks on the photo. You can confirm or dismiss each mark, and the result updates.</p>
+            </li>
+            <li>
+              <h3>Score its health</h3>
+              <p>The garment starts at 100. Each finding takes off points weighted by the type of damage, giving a score and a rating of Excellent, Good, Fair or Poor.</p>
+            </li>
+            <li>
+              <h3>Estimate the lifespan</h3>
+              <p>The app estimates how many more months of use are left, based on the fabric, its condition and how often you wear and wash it.</p>
+            </li>
+            <li>
+              <h3>Recommend care</h3>
+              <p>A Decision Tree model picks the laundry settings, then the app adds drying, ironing and stain advice and warns you about anything that could make the damage worse. If you enter the garment's care label, its symbols set the limits.</p>
+            </li>
+          </ol>
+
+          <h3 class="subhead">Also in the app</h3>
+          <dl class="features">
+            <div><dt>Scan history</dt><dd>Every scan is saved with its photos, so you can reopen it and compare a garment with an earlier scan.</dd></div>
+            <div><dt>Your garment's care label</dt><dd>Enter what the garment's own label allows for washing, temperature, drying and ironing, and the advice stays within those limits.</dd></div>
+            <div><dt>Care guide</dt><dd>Fabric-by-fabric tips for washing, drying, ironing and storage.</dd></div>
+            <div><dt>Notifications</dt><dd>Sign-in alerts and account changes arrive as they happen, with a weekly care reminder if you haven't checked in for a while.</dd></div>
+            <div><dt>Secure accounts</dt><dd>Sign in with Google, or with an email address you verify with a 6-digit code. Forgot your password? Reset it by email.</dd></div>
+            <div><dt>Administrator tools</dt><dd>Add accounts that get a temporary password by email, and review a tamper-proof activity log of every sign-in and change.</dd></div>
+          </dl>
+
+          <h3 class="subhead">How the models scored</h3>
+          <p class="split__intro">Accuracy on photos and records the models never saw during training. The selected model in each comparison is the one the app uses.</p>
+          <div class="table-wrap">
+            <table class="scores">
+              <caption>Fabric identification, tested on 562 photos</caption>
+              <thead><tr><th scope="col">Model</th><th scope="col" class="num">Accuracy</th><th scope="col" class="num">Macro F1</th><th scope="col"><span class="visually-hidden">Status</span></th></tr></thead>
+              <tbody>
+                <tr class="is-selected"><th scope="row">ConvNeXt-Tiny (CNN)</th><td class="num">86.83%</td><td class="num">0.844</td><td>Selected</td></tr>
+                <tr><th scope="row">GLCM + Support Vector Machine</th><td class="num">63.70%</td><td class="num">0.625</td><td></td></tr>
+                <tr><th scope="row">GLCM + Decision Tree</th><td class="num">48.40%</td><td class="num">0.473</td><td></td></tr>
+              </tbody>
+            </table>
+            <table class="scores">
+              <caption>Care recommendation, tested on 828 records</caption>
+              <thead><tr><th scope="col">Model</th><th scope="col" class="num">Accuracy</th><th scope="col"><span class="visually-hidden">Status</span></th></tr></thead>
+              <tbody>
+                <tr class="is-selected"><th scope="row">Decision Tree</th><td class="num">92.51%</td><td>Selected</td></tr>
+                <tr><th scope="row">Random Forest</th><td class="num">92.39%</td><td></td></tr>
+                <tr><th scope="row">Support Vector Machine</th><td class="num">91.43%</td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="fineprint">The damage detector was trained on 3,014 labelled photos of holes, needle marks, pilling and stains. Care accuracy measures agreement with the reference care rules, not laboratory-tested outcomes.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--screens" id="screens" aria-labelledby="screens-title">
+      <div class="screens__head">
+        <h2 id="screens-title">See it on a real scan</h2>
+        <p class="split__intro">Screens from the app after scanning a worn cotton garment with a tear and stains.</p>
+        <div class="tabs" role="tablist" aria-label="Who is using the app">
+          <button type="button" role="tab" id="tab-members" aria-controls="panel-members" aria-selected="true">For members</button>
+          <button type="button" role="tab" id="tab-admins" aria-controls="panel-admins" aria-selected="false" tabindex="-1">For administrators</button>
+        </div>
+      </div>
+      <div class="screens__panel" role="tabpanel" id="panel-members" aria-labelledby="tab-members" tabindex="0">
+        <figure class="phone">
+          <div class="phone__frame"><img src="assets/screens/home.jpg" alt="FabriCare home screen with a Scan a garment button, history, a care tip and the latest cotton scan" width="600" height="1298" loading="lazy"></div>
+          <figcaption><b>Home</b> Start a scan, open your history or read the day's care tip.</figcaption>
+        </figure>
+        <figure class="phone">
+          <div class="phone__frame"><img src="assets/screens/fabric.jpg" alt="Scan result identifying cotton with a 71.3% model score, followed by polyester, linen and silk at lower scores" width="600" height="1298" loading="lazy"></div>
+          <figcaption><b>Fabric result</b> The fabric, how sure the model is and the runner-up guesses.</figcaption>
+        </figure>
+        <figure class="phone">
+          <div class="phone__frame"><img src="assets/screens/condition.jpg" alt="Fabric condition card showing a health score of 53 out of 100, rated Fair, with a possible hole waiting for review" width="600" height="1298" loading="lazy"></div>
+          <figcaption><b>Condition</b> The health score and each finding for you to confirm or dismiss.</figcaption>
+        </figure>
+        <figure class="phone">
+          <div class="phone__frame"><img src="assets/screens/summary.jpg" alt="Saved scan summary with fabric, model, health, a lifespan of about 9 to 21 months, the laundry setting and three care recommendations" width="600" height="1298" loading="lazy"></div>
+          <figcaption><b>Saved scan</b> Lifespan, laundry setting and the three care steps that matter most.</figcaption>
+        </figure>
+      </div>
+      <div class="screens__panel" role="tabpanel" id="panel-admins" aria-labelledby="tab-admins" tabindex="0" hidden>
+        <figure class="phone">
+          <div class="phone__frame"><img src="assets/screens/users.jpg" alt="Manage users list showing accounts tagged Waiting for first sign-in, Email not verified and Admin, with an Add user button" width="600" height="1298" loading="lazy"></div>
+          <figcaption><b>Manage users</b> Add an account and FabriCare emails a temporary password that must be changed at first sign-in.</figcaption>
+        </figure>
+        <figure class="phone">
+          <div class="phone__frame"><img src="assets/screens/activity.jpg" alt="Activity log listing successful and failed sign-ins and an account an administrator created, with filters for module, action, status and date" width="600" height="1298" loading="lazy"></div>
+          <figcaption><b>Activity log</b> Every sign-in, failed attempt and account change, with filters. Entries can't be edited or deleted.</figcaption>
+        </figure>
+      </div>
+      <p class="fineprint screens__note">The accounts shown are sample accounts.</p>
+    </section>
+
+    <section class="section section--demo" id="demo" aria-labelledby="demo-title">
+      <div class="demo">
+        <div class="demo__head">
+          <h2 id="demo-title">Watch a scan from start to finish</h2>
+          <p>FabriCare scanning a garment, from the first photo to the care plan.</p>
+        </div>
+        <div class="demo__player">
+          <video controls preload="metadata" playsinline poster="assets/screens/fabric.jpg">
+            <source src="media/fabricare-demo.mp4" type="video/mp4">
+            Your browser can't play this video. <a href="media/fabricare-demo.mp4">Download the demo video</a>.
+          </video>
+          <p class="demo__missing" hidden>The demo video will be published with the final release.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="requirements" aria-labelledby="req-title">
+      <div class="split">
+        <div class="split__head">
+          <h2 id="req-title">What you need</h2>
+        </div>
+        <div class="split__body">
+          <dl class="specs">
+            <div><dt>Phone</dt><dd>Android 7.0 (Nougat) or later</dd></div>
+            <div><dt>Camera</dt><dd>A rear camera, or photos already on the phone</dd></div>
+            <div><dt>Connection</dt><dd>Wi-Fi or mobile data. Photos are analysed on the FabriCare server, so scanning needs the internet.</dd></div>
+            <div><dt>Storage</dt><dd>At least 150 MB free for the app and your saved scans</dd></div>
+            <div><dt>Account</dt><dd>A Google account, or any email address you can receive a code at</dd></div>
+          </dl>
+          <p class="fineprint">For the best results, scan in even daylight, against a plain background, with the fabric filling most of the frame.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="install" aria-labelledby="install-title">
+      <div class="split">
+        <div class="split__head">
+          <h2 id="install-title">Install FabriCare</h2>
+          <p class="split__intro">FabriCare isn't on the Play Store yet, so you install it from the APK file.</p>
+          <a class="button button--download" data-apk href="https://github.com/markkennethkenet/fabricare-inc/releases/latest/download/FabriCare.apk">Download FabriCare 1.0.5</a>
+        </div>
+        <div class="split__body">
+          <ol class="stitch-steps stitch-steps--compact">
+            <li><h3>Download the APK on your phone</h3><p>Open this page on your Android phone and tap Download.</p></li>
+            <li><h3>Allow the install</h3><p>Open the downloaded file. If Android asks, allow your browser or file manager to install unknown apps, then go back.</p></li>
+            <li><h3>Install and open</h3><p>Tap Install, then Open. FabriCare also appears in your app drawer.</p></li>
+            <li><h3>Sign in</h3><p>Continue with Google, or create an account with your email and enter the 6-digit code we send you.</p></li>
+            <li><h3>Allow the camera</h3><p>When you start your first scan, allow camera access so FabriCare can take the photos.</p></li>
+          </ol>
+          <div class="callout">
+            <h3>Did an administrator create your account?</h3>
+            <p>You'll get an email with a temporary password that works for 72 hours. Sign in with email, and FabriCare asks you to set your own password before anything else.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="help" aria-labelledby="help-title">
+      <div class="split">
+        <div class="split__head">
+          <h2 id="help-title">Help and the user manual</h2>
+          <p class="split__intro">The manual walks through every screen, for members and administrators.</p>
+          <a class="button button--quiet" href="docs/FabriCare-User-Manual.pdf">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+            Open the user manual (PDF)
+          </a>
+        </div>
+        <div class="split__body">
+          <div class="faq">
+            <details>
+              <summary>Android won't install the app</summary>
+              <p>Allow your browser or file manager to install unknown apps when Android asks, or under Settings, Apps, Special app access, Install unknown apps. Check that the phone runs Android 7.0 or later and has at least 150 MB free.</p>
+            </details>
+            <details>
+              <summary>"Could not reach the scan server"</summary>
+              <p>Scans are analysed online. Check that Wi-Fi or mobile data is on, then try the scan again.</p>
+            </details>
+            <details>
+              <summary>"FabriCare could not identify the fabric"</summary>
+              <p>The model wasn't confident enough to name the fabric, so the scan wasn't saved. Retake the photo in even light with the fabric filling the frame, and add a close-up. FabriCare only identifies cotton, denim, linen, polyester, silk and wool.</p>
+            </details>
+            <details>
+              <summary>The verification code didn't arrive</summary>
+              <p>Check your spam or promotions folder. You can ask for a new code after 60 seconds. Each code works once and expires after 15 minutes.</p>
+            </details>
+            <details>
+              <summary>I forgot my password</summary>
+              <p>On the sign-in screen, choose Sign in with email, then Forgot password. Enter the 6-digit code we email you and choose a new password. You'll be signed out on your other devices.</p>
+            </details>
+            <details>
+              <summary>My temporary password expired</summary>
+              <p>Temporary passwords work for 72 hours. Ask your administrator to send a new one from Manage users.</p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="team" aria-labelledby="team-title">
+      <div class="split">
+        <div class="split__head">
+          <h2 id="team-title">The team</h2>
+          <p class="split__intro">FabriCare AI is a capstone project for the Bachelor of Science in Information Technology at the Institute of Computing, Davao del Norte State College, Panabo City.</p>
+        </div>
+        <div class="split__body">
+          <ul class="team">
+            <li><span class="team__name">Carl Khian Aguirre</span><span class="team__role" data-role></span></li>
+            <li><span class="team__name">Roxane G. Cabanig</span><span class="team__role" data-role></span></li>
+            <li><span class="team__name">Mark Kenneth S. Torres</span><span class="team__role" data-role></span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer__inner">
+      <div class="footer__brand">
+        <img src="assets/fabricare-mark.svg" alt="" width="48" height="48">
+        <p><b>FabriCare AI</b><br>A mobile-based fabric health assessment and care recommendation system using image processing.</p>
+      </div>
+      <nav class="footer__links" aria-label="Footer">
+        <a data-apk href="https://github.com/markkennethkenet/fabricare-inc/releases/latest/download/FabriCare.apk">Download the APK</a>
+        <a href="https://fabricare1.vercel.app">Open the web app</a>
+        <a href="docs/FabriCare-User-Manual.pdf">User manual (PDF)</a>
+        <a href="https://github.com/markkennethkenet/fabricare-inc">Source code on GitHub</a>
+        <a href="https://github.com/markkennethkenet/fabricare-inc/issues">Report a problem</a>
+      </nav>
+      <address class="footer__contact">
+        Institute of Computing<br>
+        Davao del Norte State College<br>
+        Panabo City, Davao del Norte, Philippines
+      </address>
+      <p class="footer__copy">&copy; 2026 FabriCare AI project team. Care advice is guidance based on what a photo shows. Always check the garment's own care label.</p>
+    </div>
+  </footer>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
