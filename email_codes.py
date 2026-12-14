@@ -41,6 +41,8 @@ def issue_code(user_id, purpose):
     now = _now()
     with get_connection() as conn:
         cursor = conn.cursor()
+        # Lock the account's row first, so simultaneous requests can't all pass the check below.
+        cursor.execute("UPDATE users SET email = email WHERE id = %s", (user_id,))
         cursor.execute(
             "SELECT MAX(created_at) FROM email_codes WHERE user_id = %s AND purpose = %s",
             (user_id, purpose))

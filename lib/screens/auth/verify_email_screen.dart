@@ -11,10 +11,17 @@ import 'auth_widgets.dart';
 /// address and signs the new account in.
 class VerifyEmailScreen extends StatefulWidget {
   const VerifyEmailScreen(
-      {super.key, required this.email, this.intro, this.sendOnOpen = false});
+      {super.key,
+      required this.email,
+      this.intro,
+      this.emailSent = true,
+      this.sendOnOpen = false});
 
   final String email;
   final String? intro;
+
+  /// False when the account was created but its code could not be emailed.
+  final bool emailSent;
 
   /// Ask for a fresh code as the screen opens (e.g. from a blocked sign-in).
   final bool sendOnOpen;
@@ -27,6 +34,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   final _form = GlobalKey<FormState>();
   final _code = TextEditingController();
   bool _busy = false;
+  bool _sending = false;
+  late bool _sent = widget.emailSent;
   String? _error;
   String? _notice;
   int _wait = 0;
@@ -35,7 +44,11 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   @override
   void initState() {
     super.initState();
-    _notice = widget.intro;
+    if (_sent) {
+      _notice = widget.intro;
+    } else {
+      _error = widget.intro;
+    }
     if (widget.sendOnOpen) {
       _resend();
     } else {
@@ -80,20 +93,33 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   }
 
   Future<void> _resend() async {
-    setState(() => _error = null);
+    if (_sending) return;
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
     try {
       final message =
           await AuthApiService.instance.resendVerification(widget.email);
       if (!mounted) return;
-      setState(() => _notice = message);
+      setState(() {
+        _sent = true;
+        _notice = message;
+      });
       _startCountdown(60);
     } on AuthApiException catch (e) {
       if (!mounted) return;
       if (e.retryAfter != null) {
         _startCountdown(e.retryAfter!);
       } else {
-        setState(() => _error = e.message);
+        setState(() {
+          _sent = false;
+          _notice = null;
+          _error = e.message;
+        });
       }
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -101,8 +127,10 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   Widget build(BuildContext context) {
     return AuthPage(
       title: 'Check your email',
-      subtitle: 'Enter the 6-digit code we sent to ${widget.email}. '
-          'It expires in 15 minutes.',
+      subtitle: _sent
+          ? 'Enter the 6-digit code we sent to ${widget.email}. '
+              'It expires in 15 minutes.'
+          : 'We could not send a code to ${widget.email} yet.',
       child: Form(
         key: _form,
         child: Column(
@@ -121,7 +149,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
             if (_error != null) FormMessage(_error!),
             const SizedBox(height: 10),
             TextButton(
-              onPressed: _busy || _wait > 0 ? null : _resend,
+              onPressed: _busy || _sending || _wait > 0 ? null : _resend,
               child: Text(_wait > 0
                   ? 'Resend code in $_wait s'
                   : "Didn't get it? Resend code"),

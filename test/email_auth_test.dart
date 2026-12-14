@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:fabricare/models/managed_user.dart';
 import 'package:fabricare/models/user.dart';
 import 'package:fabricare/screens/auth/auth_widgets.dart';
 import 'package:fabricare/screens/auth/change_password_screen.dart';
 import 'package:fabricare/screens/auth/register_screen.dart';
+import 'package:fabricare/screens/auth/verify_email_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   test('password rules match the server', () {
@@ -64,5 +69,51 @@ void main() {
     expect(find.byTooltip('Back'), findsNothing);
     expect(find.text('Sign out'), findsOneWidget);
     expect(find.text('Temporary password'), findsOneWidget);
+  });
+
+  testWidgets('a code that could not be sent is never reported as sent',
+      (tester) async {
+    var requests = 0;
+    var fail = true;
+    final reply = Completer<void>();
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const MaterialApp(
+          home: VerifyEmailScreen(
+              email: 'uma@example.com',
+              intro: "We couldn't send the code. Tap Resend.",
+              emailSent: false)));
+      expect(find.textContaining('code we sent'), findsNothing);
+      expect(find.textContaining("couldn't send the code"), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 61));
+      for (var i = 0; i < 61; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      final resend = find.textContaining('Resend code');
+      await tester.ensureVisible(resend);
+      await tester.tap(resend);
+      await tester.pump();
+      await tester.tap(resend, warnIfMissed: false);
+      await tester.tap(resend, warnIfMissed: false);
+      expect(requests, 1, reason: 'extra taps must not send more requests');
+      reply.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining("couldn't send the email"), findsOneWidget);
+      expect(find.textContaining('code we sent'), findsNothing);
+
+      fail = false;
+      await tester.ensureVisible(resend);
+      await tester.tap(resend);
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('code we sent'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }, () => MockClient((request) async {
+          requests++;
+          await reply.future;
+          return fail
+              ? http.Response('{"error":"We couldn\'t send the email."}', 502)
+              : http.Response('{"message":"A new code is on its way."}', 200);
+        }));
   });
 }

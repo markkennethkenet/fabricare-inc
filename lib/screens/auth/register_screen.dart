@@ -41,7 +41,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (!mounted) return;
       setState(() => _busy = false);
       Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-        builder: (_) => VerifyEmailScreen(email: email, intro: result.message),
+        builder: (_) => VerifyEmailScreen(
+            email: email, intro: result.message, emailSent: result.emailSent),
       ));
     } on AuthApiException catch (e) {
       if (!mounted) return;

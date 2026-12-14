@@ -10,6 +10,7 @@ server console instead of sending it. Never set it on a hosted server: codes wou
 import html
 import logging
 import os
+import re
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -117,18 +118,50 @@ def render(*, title, intro, code=None, code_label=None, details=(), steps=(), fo
     return "\n".join(text), page
 
 
+def _login(smtp, user, password):
+    """Sign in with AUTH PLAIN when offered, so the provider's real answer reaches the logs.
+
+    smtplib.login() tries a second method after a rejected one, and Gmail hangs up on it: a wrong
+    password then looks like a lost connection.
+    """
+    smtp.ehlo_or_helo_if_needed()
+    if "PLAIN" in smtp.esmtp_features.get("auth", "").upper().split():
+        smtp.user, smtp.password = user, password
+        smtp.auth("PLAIN", smtp.auth_plain)
+    else:
+        smtp.login(user, password)
+
+
+def _failure_reason(exc, host, user, password):
+    """Why an email failed, safe to log: never an address, a password or the provider's full text."""
+    reason = type(exc).__name__
+    if isinstance(exc, smtplib.SMTPResponseException):
+        detail = exc.smtp_error.decode("ascii", "replace") if isinstance(exc.smtp_error, bytes) else str(exc.smtp_error)
+        enhanced = re.match(r"\d\.\d{1,3}\.\d{1,3}", detail)
+        reason += f" {exc.smtp_code}" + (f" {enhanced.group()}" if enhanced else "")
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        reason += ". The email provider rejected SMTP_USER or SMTP_PASSWORD."
+        if "@" not in user:
+            reason += " SMTP_USER is not a full email address."
+        if host.endswith("gmail.com") and not re.fullmatch(r"[a-z]{16}", password):
+            reason += " SMTP_PASSWORD is not a 16-letter Google app password."
+    return reason
+
+
 def send_email(to_address, subject, text_body, html_body):
     """Send one email. Raises EmailNotConfigured or EmailSendFailed; never logs the body."""
     if os.environ.get("FABRICARE_EMAIL_CONSOLE") == "1" and not os.environ.get("SMTP_HOST"):
         print(f"\n--- EMAIL to {to_address}: {subject} ---\n{text_body}\n--- end ---\n", flush=True)
         return
-    host = os.environ.get("SMTP_HOST", "")
+    host = os.environ.get("SMTP_HOST", "").strip()
     if not host:
         raise EmailNotConfigured("SMTP_HOST is not set.")
     port = int(os.environ.get("SMTP_PORT", "587"))
-    user = os.environ.get("SMTP_USER", "")
-    password = os.environ.get("SMTP_PASSWORD", "")
-    sender = os.environ.get("MAIL_FROM") or user
+    user = os.environ.get("SMTP_USER", "").strip()
+    password = os.environ.get("SMTP_PASSWORD", "").strip()
+    if host.endswith("gmail.com"):
+        password = "".join(password.split())  # Google shows app passwords in groups of four
+    sender = os.environ.get("MAIL_FROM", "").strip() or user
 
     message = EmailMessage()
     message["Subject"] = subject
@@ -146,16 +179,16 @@ def send_email(to_address, subject, text_body, html_body):
         if port == 465:
             with smtplib.SMTP_SSL(host, port, context=context, timeout=15) as smtp:
                 if user:
-                    smtp.login(user, password)
+                    _login(smtp, user, password)
                 smtp.send_message(message)
         else:
             with smtplib.SMTP(host, port, timeout=15) as smtp:
                 smtp.starttls(context=context)
                 if user:
-                    smtp.login(user, password)
+                    _login(smtp, user, password)
                 smtp.send_message(message)
     except (smtplib.SMTPException, OSError) as exc:
-        log.warning("Email to the %s domain failed: %s", to_address.split("@")[-1], type(exc).__name__)
+        log.warning("Email to the %s domain failed: %s", to_address.split("@")[-1], _failure_reason(exc, host, user, password))
         raise EmailSendFailed("The email could not be sent.") from None
 
 

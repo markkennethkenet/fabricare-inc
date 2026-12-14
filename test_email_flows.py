@@ -1,6 +1,7 @@
 """Email verification, forgot/reset password, admin-created accounts and the forced password change,
 run end to end against an in-memory SQLite database (the routes' real SQL, %s placeholders adapted)."""
 import re
+import smtplib
 import sqlite3
 import time
 import unittest
@@ -368,6 +369,32 @@ class HelperTests(unittest.TestCase):
             with self.assertRaises(mailer.EmailSendFailed) as caught:
                 mailer.send_password_changed("uma@example.com", "Uma")
         self.assertNotIn("secret", str(caught.exception))
+
+    @patch.dict("os.environ", {"SMTP_HOST": "smtp.gmail.com", "SMTP_PORT": "587", "SMTP_USER": " bot@gmail.com ",
+                               "SMTP_PASSWORD": "abcd efgh ijkl mnop\n", "MAIL_FROM": "bot@gmail.com"})
+    def test_gmail_login_reports_the_real_rejection_without_secrets(self):
+        with patch("mailer.smtplib.SMTP") as smtp:
+            session = smtp.return_value.__enter__.return_value
+            session.esmtp_features = {"auth": " LOGIN PLAIN XOAUTH2"}
+            mailer.send_password_changed("uma@example.com", "Uma")
+            self.assertEqual((session.user, session.password), ("bot@gmail.com", "abcdefghijklmnop"))
+            session.login.assert_not_called()
+
+            session.auth.side_effect = smtplib.SMTPAuthenticationError(535, b"5.7.8 Username bot@gmail.com refused")
+            with self.assertLogs("mailer", "WARNING") as logs, self.assertRaises(mailer.EmailSendFailed):
+                mailer.send_password_changed("uma@example.com", "Uma")
+        line = "".join(logs.output)
+        self.assertIn("SMTPAuthenticationError 535 5.7.8", line)
+        self.assertNotIn("bot@gmail.com", line)
+        self.assertNotIn("abcd", line)
+        self.assertNotIn("not a 16-letter", line)
+
+    def test_log_names_settings_left_as_placeholders(self):
+        error = smtplib.SMTPAuthenticationError(535, b"5.7.8 refused")
+        reason = mailer._failure_reason(error, "smtp.gmail.com", "your-gmail-address", "your-app-password")
+        self.assertIn("SMTP_USER is not a full email address", reason)
+        self.assertIn("SMTP_PASSWORD is not a 16-letter", reason)
+        self.assertNotIn("your-", reason)
 
 
 if __name__ == "__main__":
